@@ -75,15 +75,22 @@ public final class TWConfig {
         }
     }
 
+    private static double clampDouble(double value, double min, double max, double fallback) {
+        if (!Double.isFinite(value)) {
+            return fallback;
+        }
+        return Math.max(min, Math.min(max, value));
+    }
+
     private static void sanitize() {
         Values v = VALUES;
         v.minMinutesBetweenDisasters = Math.max(1, v.minMinutesBetweenDisasters);
         v.maxMinutesBetweenDisasters = Math.max(v.minMinutesBetweenDisasters, v.maxMinutesBetweenDisasters);
         v.naturalWarningSeconds = Math.max(5, Math.min(120, v.naturalWarningSeconds));
-        v.naturalIntensity = Math.max(0.25, Math.min(2.0, v.naturalIntensity));
+        v.naturalIntensity = clampDouble(v.naturalIntensity, 0.25, 2.0, 0.75);
         v.maxBlockChangesPerTick = Math.max(100, Math.min(20000, v.maxBlockChangesPerTick));
         v.maxDebrisEntities = Math.max(0, Math.min(600, v.maxDebrisEntities));
-        v.particleMultiplier = Math.max(0, Math.min(2, v.particleMultiplier));
-        v.screenShakeMultiplier = Math.max(0, Math.min(2, v.screenShakeMultiplier));
+        v.particleMultiplier = clampDouble(v.particleMultiplier, 0.0, 2.0, 1.0);
+        v.screenShakeMultiplier = clampDouble(v.screenShakeMultiplier, 0.0, 2.0, 1.0);
     }
 }

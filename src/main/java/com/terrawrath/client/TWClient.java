@@ -9,9 +9,12 @@ import com.terrawrath.client.render.DisasterRenderer;
 import com.terrawrath.client.render.MeteorRenderer;
 import com.terrawrath.client.render.ShockwaveRenderer;
 import com.terrawrath.registry.TWRegistry;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.NoopRenderer;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
@@ -58,6 +61,10 @@ public final class TWClient implements ClientBridge {
     public void openControlPanel(Player player) {
         Minecraft mc = Minecraft.getInstance();
         if (player == mc.player) {
+            if (!mc.isLocalServer() && !Commands.LEVEL_GAMEMASTERS.check(player.permissions())) {
+                mc.gui.hud.setOverlayMessage(Component.translatable("terrawrath.control_panel.no_permission").withStyle(ChatFormatting.RED), false);
+                return;
+            }
             mc.gui.setScreen(new ControlPanelScreen());
         }
     }

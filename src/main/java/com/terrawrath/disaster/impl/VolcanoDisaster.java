@@ -41,6 +41,7 @@ public class VolcanoDisaster extends Disaster {
     private boolean craterDone;
     private float eruption;
     private final List<River> rivers = new ArrayList<>();
+    private final List<MeteorEntity> bombs = new ArrayList<>();
     private int nextBlast = 100;
 
     private static final class River {
@@ -61,10 +62,13 @@ public class VolcanoDisaster extends Disaster {
         for (int i = 0; i < 16; i++) {
             double a = i / 16.0 * Math.PI * 2;
             int x = Mth.floor(center.x + Math.cos(a) * 12), z = Mth.floor(center.z + Math.sin(a) * 12);
+            if (!Terrain.loaded(level, x, z)) {
+                continue;
+            }
             sum += Terrain.solidGround(level, x, z);
             n++;
         }
-        this.baseY = Math.max(level.getSeaLevel() - 2, sum / Math.max(1, n));
+        this.baseY = Math.max(level.getSeaLevel() - 2, n > 0 ? sum / n : Mth.floor(center.y) - 1);
         // precompute every column of the cone
         List<int[]> cols = new ArrayList<>();
         int cx = Mth.floor(center.x), cz = Mth.floor(center.z);
@@ -140,12 +144,22 @@ public class VolcanoDisaster extends Disaster {
 
     @Override
     protected void onStart() {
+        anchor.setShake(0.1F);
+    }
+
+    @Override
+    protected void syncAnchor() {
         anchor.setRadius(baseRadius);
-        anchor.setA(0);
-        anchor.setB(0);
+        anchor.setA(terrain() ? grown : 0);
+        anchor.setB(eruption);
         anchor.setC(peak);
         anchor.setD(craterRadius);
-        anchor.setShake(0.1F);
+        if (craterDone) {
+            Vec3 cp = craterPos();
+            anchor.setPos(cp.x, cp.y, cp.z);
+        } else if (grown > 0 && terrain()) {
+            anchor.setPos(center.x, baseY + grown + 1, center.z);
+        }
     }
 
     @Override
@@ -155,7 +169,9 @@ public class VolcanoDisaster extends Disaster {
         if (phaseTick % 6 == 0) {
             double a = random.nextDouble() * Math.PI * 2, r = random.nextDouble() * baseRadius * 0.6;
             int x = Mth.floor(center.x + Math.cos(a) * r), z = Mth.floor(center.z + Math.sin(a) * r);
-            particles(TWRegistry.P_DUST.get(), new Vec3(x, Terrain.top(level, x, z) + 1, z), 6, 1.5, 0.05);
+            if (Terrain.loaded(level, x, z)) {
+                particles(TWRegistry.P_DUST.get(), new Vec3(x, Terrain.top(level, x, z) + 1, z), 6, 1.5, 0.05);
+            }
         }
     }
 
@@ -167,14 +183,20 @@ public class VolcanoDisaster extends Disaster {
 
     @Override
     protected void tickActive() {
+        bombs.removeIf(Entity::isRemoved);
         if (phaseTick <= growTicks) {
             grow();
             return;
         }
         if (!craterDone) {
-            carveCrater();
+            if (terrain()) {
+                carveCrater();
+                startRivers();
+            } else {
+                Vec3 cp = craterPos();
+                anchor.setPos(cp.x, cp.y, cp.z);
+            }
             craterDone = true;
-            startRivers();
             anchor.fireEvent();
             sound(craterPos(), TWRegistry.ERUPTION.get(), 16.0F, 0.8F);
             ShockwaveEntity.spawn(level, craterPos(), 70, 0.9F, 0xFF7A2E, 50);
@@ -238,11 +260,34 @@ public class VolcanoDisaster extends Disaster {
         anchor.setShake(0.25F * (1 - p));
     }
 
+    @Override
+    protected void onStop() {
+        for (MeteorEntity b : bombs) {
+            if (!b.isRemoved()) {
+                b.discard();
+            }
+        }
+        bombs.clear();
+    }
+
     private Vec3 craterPos() {
+        if (!terrain()) {
+            return new Vec3(center.x, baseY + 3, center.z);
+        }
         return new Vec3(center.x, baseY + peak - craterDepth + 3, center.z);
     }
 
     private void grow() {
+        if (!terrain()) {
+            anchor.setA(0);
+            anchor.setPos(center.x, baseY + 2, center.z);
+            anchor.setShake(0.5F + 0.25F * intensity);
+            if (phaseTick % 12 == 0) {
+                sound(new Vec3(center.x, baseY + 2, center.z), TWRegistry.CRACK.get(), 5.0F, 0.5F + random.nextFloat() * 0.3F);
+                particles(TWRegistry.P_DUST.get(), new Vec3(center.x, baseY + 2, center.z), 10, 4.0, 0.08);
+            }
+            return;
+        }
         float g = phaseTick / (float) growTicks;
         float eased = g * g * (3 - 2 * g);
         int target = Math.round(peak * eased);
@@ -281,7 +326,9 @@ public class VolcanoDisaster extends Disaster {
             sound(new Vec3(center.x, baseY + target, center.z), TWRegistry.CRACK.get(), 5.0F, 0.5F + random.nextFloat() * 0.3F);
             for (int i = 0; i < 6; i++) {
                 int idx = random.nextInt(colX.length);
-                particles(TWRegistry.P_DUST.get(), new Vec3(colX[idx], colTop[idx] + 1, colZ[idx]), 8, 2.5, 0.08);
+                if (colTop[idx] != Integer.MIN_VALUE) {
+                    particles(TWRegistry.P_DUST.get(), new Vec3(colX[idx], colTop[idx] + 1, colZ[idx]), 8, 2.5, 0.08);
+                }
             }
         }
     }
@@ -335,7 +382,11 @@ public class VolcanoDisaster extends Disaster {
             r.steps++;
             int x = Mth.floor(r.x), z = Mth.floor(r.z);
             double d = Math.sqrt((x - center.x) * (x - center.x) + (z - center.z) * (z - center.z));
-            if (d > baseRadius + 4 || r.steps > baseRadius + 10 || !Terrain.loaded(level, x, z)) {
+            if (!Terrain.loaded(level, x, z)) {
+                r.done = true;
+                continue;
+            }
+            if (d > baseRadius + 4 || r.steps > baseRadius + 10) {
                 r.done = true;
                 // spill out at the foot of the mountain
                 int y = Terrain.ground(level, x, z);
@@ -346,8 +397,10 @@ public class VolcanoDisaster extends Disaster {
             blocks.set(new BlockPos(x, y, z), Blocks.LAVA.defaultBlockState(), BlockQueue.FAST);
             blocks.set(new BlockPos(x, y - 1, z), Blocks.MAGMA_BLOCK.defaultBlockState(), BlockQueue.FAST);
             int sx = Mth.floor(r.x - Math.sin(r.angle)), sz = Mth.floor(r.z + Math.cos(r.angle));
-            int sy = Terrain.ground(level, sx, sz);
-            blocks.set(new BlockPos(sx, sy, sz), Blocks.LAVA.defaultBlockState(), BlockQueue.FAST);
+            if (Terrain.loaded(level, sx, sz)) {
+                int sy = Terrain.ground(level, sx, sz);
+                blocks.set(new BlockPos(sx, sy, sz), Blocks.LAVA.defaultBlockState(), BlockQueue.FAST);
+            }
             if (chance(0.25)) {
                 particles(TWRegistry.P_EMBER.get(), new Vec3(x + 0.5, y + 1.2, z + 0.5), 4, 0.5, 0.05);
             }
@@ -360,11 +413,15 @@ public class VolcanoDisaster extends Disaster {
         Vec3 vel = new Vec3(Math.cos(ang) * hs, rand(1.4, 2.3) * power, Math.sin(ang) * hs);
         Vec3 from = crater.add(rand(-2, 2), 2, rand(-2, 2));
         float size = (float) rand(1.0, 2.4);
-        MeteorEntity.launch(level, from, vel, from, MeteorEntity.KIND_LAVA_BOMB, size, 0.05, m -> bombImpact(m.position(), size));
+        MeteorEntity bomb = MeteorEntity.launch(level, from, vel, from, MeteorEntity.KIND_LAVA_BOMB, size, 0.05, m -> bombImpact(m.position(), size));
+        bombs.add(bomb);
     }
 
     private void bombImpact(Vec3 at, float size) {
-        level.explode(null, at.x, at.y, at.z, 1.6F + size * 0.6F, true, Level.ExplosionInteraction.NONE);
+        if (isFinished()) {
+            return;
+        }
+        level.explode(null, at.x, at.y, at.z, 1.6F + size * 0.6F, terrain(), Level.ExplosionInteraction.NONE);
         sound(at, TWRegistry.IMPACT.get(), 3.0F, 1.3F + random.nextFloat() * 0.3F);
         particles(TWRegistry.P_EMBER.get(), at.add(0, 0.5, 0), 25, 1.2, 0.25);
         particles(TWRegistry.P_SMOKE.get(), at.add(0, 1, 0), 6, 1.0, 0.04);

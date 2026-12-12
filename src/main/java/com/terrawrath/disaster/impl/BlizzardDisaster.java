@@ -38,8 +38,12 @@ public class BlizzardDisaster extends Disaster {
 
     @Override
     protected void onStart() {
+    }
+
+    @Override
+    protected void syncAnchor() {
         anchor.setRadius(maxRadius);
-        anchor.setA(0);
+        anchor.setA(radius);
         anchor.setB(maxRadius);
         anchor.setC((float) windAngle);
     }
@@ -148,14 +152,15 @@ public class BlizzardDisaster extends Disaster {
             }
             return;
         }
+        BlockState snow = Blocks.SNOW.defaultBlockState();
         if (s.is(Blocks.SNOW_BLOCK) || s.is(Blocks.POWDER_SNOW) || Terrain.solid(s) || s.is(BlockTags.LEAVES)) {
             BlockPos above = top.above();
             BlockState a = level.getBlockState(above);
-            if (a.isAir()) {
-                blocks.set(above, Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, Math.min(8, layers)), BlockQueue.FAST);
+            if (a.isAir() && snow.canSurvive(level, above)) {
+                blocks.set(above, snow.setValue(SnowLayerBlock.LAYERS, Math.min(8, layers)), BlockQueue.FAST);
             }
-        } else if (s.canBeReplaced() && !s.isAir()) {
-            blocks.set(top.immutable(), Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, Math.min(8, layers)), BlockQueue.FAST);
+        } else if (s.canBeReplaced() && !s.isAir() && snow.canSurvive(level, top)) {
+            blocks.set(top.immutable(), snow.setValue(SnowLayerBlock.LAYERS, Math.min(8, layers)), BlockQueue.FAST);
         }
     }
 
@@ -166,15 +171,19 @@ public class BlizzardDisaster extends Disaster {
         if (!Terrain.loaded(level, x, z)) {
             return;
         }
-        for (Entity e : entitiesWithin(new Vec3(x, center.y, z), 5)) {
-            if (e instanceof net.minecraft.world.entity.player.Player) {
-                return; // never impale the player
-            }
-        }
         int ground = Terrain.ground(level, x, z);
         int height = (int) (12 + random.nextDouble() * 18 * intensity + 6 * intensity);
         double baseR = rand(2.2, 3.8) * (0.8 + 0.25 * intensity);
         double tiltX = rand(-0.25, 0.25), tiltZ = rand(-0.25, 0.25);
+        double safeR = baseR + height * 0.25 + 6;
+        for (Entity e : entitiesWithin(new Vec3(x, ground + height * 0.4, z), Math.max(safeR, height * 0.6))) {
+            if (e instanceof net.minecraft.world.entity.player.Player) {
+                double dx = e.getX() - x, dz = e.getZ() - z;
+                if (dx * dx + dz * dz <= safeR * safeR && e.getY() >= ground - 4 && e.getY() <= ground + height + 4) {
+                    return; // never impale or trap the player (accounts for ground height and lean)
+                }
+            }
+        }
         BlockState packed = Blocks.PACKED_ICE.defaultBlockState();
         BlockState blue = Blocks.BLUE_ICE.defaultBlockState();
         for (int y = -2; y <= height; y++) {
@@ -194,6 +203,9 @@ public class BlizzardDisaster extends Disaster {
                         BlockPos p = new BlockPos(x + dx + (int) Math.round(ox), ground + layer, z + dz + (int) Math.round(oz));
                         blocks.set(p, d < rr * 0.45 ? blue : packed, BlockQueue.FAST);
                     }
+                }
+                if (layer % 4 == 0 || layer == height) {
+                    unstick(new Vec3(x + ox, ground + layer, z + oz), rr + 2.5);
                 }
                 if (layer % 4 == 0) {
                     particles(TWRegistry.P_SHARD.get(), new Vec3(x + ox, ground + layer + 1, z + oz), 10, rr, 0.25);

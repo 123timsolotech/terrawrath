@@ -7,7 +7,9 @@ import com.terrawrath.entity.DebrisEntity;
 import com.terrawrath.entity.ShockwaveEntity;
 import com.terrawrath.registry.TWRegistry;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.ServerTickRateManager;
@@ -35,9 +37,15 @@ public class EventHorizonDisaster extends Disaster {
     private final int formTicks = 70;
     private final int collapseStart;
     private boolean ignited;
-    // time dilation near the core (singleplayer: the whole world slows down)
-    private float savedTickRate = -1;
+    // time dilation near the core (pure singleplayer only; shared across overlapping Event Horizons)
+    private static float savedTickRate = -1;
+    private static final Map<EventHorizonDisaster, Float> DILATORS = new IdentityHashMap<>();
     private float timeDebt;
+
+    public static void resetSharedState() {
+        savedTickRate = -1;
+        DILATORS.clear();
+    }
 
     public EventHorizonDisaster(ServerLevel level, Vec3 center, float intensity, int warnTicks, boolean natural, Vec3 viewer) {
         super(level, DisasterType.EVENT_HORIZON, center, intensity, warnTicks, natural);
@@ -59,10 +67,11 @@ public class EventHorizonDisaster extends Disaster {
 
     @Override
     protected void onStart() {
+    }
+
+    @Override
+    protected void syncAnchor() {
         anchor.setRadius(horizon * 6);
-        anchor.setA(0);
-        anchor.setB(0);
-        anchor.setC(0);
         anchor.setD(liftRadius);
     }
 
@@ -74,7 +83,9 @@ public class EventHorizonDisaster extends Disaster {
         if (phaseTick % 5 == 0) {
             double a = random.nextDouble() * Math.PI * 2, r = random.nextDouble() * liftRadius;
             int x = Mth.floor(center.x + Math.cos(a) * r), z = Mth.floor(center.z + Math.sin(a) * r);
-            particles(TWRegistry.P_GLOW.get(), new Vec3(x, Terrain.top(level, x, z) + 1.5, z), 2, 0.5, 0.02);
+            if (Terrain.loaded(level, x, z)) {
+                particles(TWRegistry.P_GLOW.get(), new Vec3(x, Terrain.top(level, x, z) + 1.5, z), 2, 0.5, 0.02);
+            }
         }
         if (p > 0.5F) {
             pull(0.25 * (p - 0.5) / 0.5);
@@ -302,7 +313,8 @@ public class EventHorizonDisaster extends Disaster {
             double c = Mth.clamp(1 - (d - radius) / (zone - radius), 0, 1);
             closest = Math.max(closest, c);
         }
-        if (server == null || !server.isSingleplayer()) {
+        if (server == null || !server.isSingleplayer() || server.isPublished()) {
+            restoreTime();
             return;
         }
         ServerTickRateManager trm = server.tickRateManager();
@@ -315,11 +327,16 @@ public class EventHorizonDisaster extends Disaster {
         }
         float rate = (float) (savedTickRate * (1 - 0.7 * Math.pow(closest, 1.2)));
         rate = Math.max(5.0F, rate);
-        if (Math.abs(trm.tickrate() - rate) > 0.4F) {
-            trm.setTickRate(rate);
+        DILATORS.put(this, rate);
+        float targetRate = rate;
+        for (float r : DILATORS.values()) {
+            targetRate = Math.min(targetRate, r);
+        }
+        if (Math.abs(trm.tickrate() - targetRate) > 0.4F) {
+            trm.setTickRate(targetRate);
         }
         // keep the event on schedule in real time
-        timeDebt += savedTickRate / trm.tickrate() - 1;
+        timeDebt += savedTickRate / Math.max(1.0F, trm.tickrate()) - 1;
         while (timeDebt >= 1 && phaseTick < activeTicks - 1) {
             phaseTick++;
             timeDebt -= 1;
@@ -327,12 +344,22 @@ public class EventHorizonDisaster extends Disaster {
     }
 
     private void restoreTime() {
-        if (savedTickRate > 0) {
+        if (DILATORS.remove(this) != null) {
             MinecraftServer server = level.getServer();
-            if (server != null) {
-                server.tickRateManager().setTickRate(savedTickRate);
+            if (DILATORS.isEmpty()) {
+                if (savedTickRate > 0) {
+                    if (server != null) {
+                        server.tickRateManager().setTickRate(savedTickRate);
+                    }
+                    savedTickRate = -1;
+                }
+            } else if (server != null) {
+                float minRate = savedTickRate > 0 ? savedTickRate : 20.0F;
+                for (float r : DILATORS.values()) {
+                    minRate = Math.min(minRate, r);
+                }
+                server.tickRateManager().setTickRate(minRate);
             }
-            savedTickRate = -1;
         }
         timeDebt = 0;
     }

@@ -49,15 +49,12 @@ public final class HorizonVisual {
         final float t = s.time;
         final float spin = 1 + collapse * 6;
 
-        if (s.phase == DisasterEntity.ENDING) {
-            submitSupernova(s, ps, c, cam, horizonMax);
-            return;
-        }
-        // Sky-scale trick: when the hole is far away, draw it shrunk toward the camera along the same view rays.
-        // It looks identical (same direction and angular size) but stays inside the fog-free range of the
-        // render distance and of any shader pack's own fog.
+        // Sky-scale trick: when the hole or supernova is far away, draw it shrunk toward the camera along the same
+        // view rays so it stays inside the fog-free range of the render distance and of any shader pack's own fog.
         final boolean shaders = ShaderCompat.shaderPack();
-        final float reach = horizonMax * (9.5F + 1.5F * s.intensity) * 1.45F;
+        final float reach = s.phase == DisasterEntity.ENDING
+            ? Math.min(260F, supernovaRadius(s.progress * DisasterType.EVENT_HORIZON.endTicks))
+            : horizonMax * (9.5F + 1.5F * s.intensity) * 1.45F;
         final double dist = Math.sqrt(s.camX * s.camX + s.camY * s.camY + s.camZ * s.camZ);
         final double fogFree = Minecraft.getInstance().options.getEffectiveRenderDistance() * 16 * (shaders ? 0.5 : 0.8);
         final float project = (float) Math.min(1, fogFree / Math.max(1, dist + reach));
@@ -67,7 +64,11 @@ public final class HorizonVisual {
             ps.scale(project, project, project);
             ps.translate(-s.camX, -s.camY, -s.camZ);
         }
-        submitHole(s, ps, c, cam, horizonMax, rh, form, collapse, flare, t, spin, shaders);
+        if (s.phase == DisasterEntity.ENDING) {
+            submitSupernova(s, ps, c, cam, horizonMax);
+        } else {
+            submitHole(s, ps, c, cam, horizonMax, rh, form, collapse, flare, t, spin, shaders);
+        }
         ps.popPose();
     }
 

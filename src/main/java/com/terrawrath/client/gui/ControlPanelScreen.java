@@ -390,8 +390,8 @@ public class ControlPanelScreen extends Screen {
             int textW = (int) (font.width(msg) * ts);
             int contentW = textW + (iconS > 0 ? iconS + 5 : 0);
             int maxContent = w - 8;
-            if (contentW > maxContent) {
-                ts *= (maxContent - (iconS > 0 ? iconS + 5 : 0)) / (float) textW;
+            if (contentW > maxContent && textW > 0) {
+                ts *= Math.max(0.1F, (maxContent - (iconS > 0 ? iconS + 5 : 0)) / (float) textW);
                 textW = (int) (font.width(msg) * ts);
                 contentW = textW + (iconS > 0 ? iconS + 5 : 0);
             }

@@ -26,6 +26,7 @@ public class SinkholeDisaster extends Disaster {
     private int collapsed = -1;   // last collapsed ring index
     private final int rings;
     private final int baseY;
+    private final double wobblePhase;
     private int fallingBudget;
 
     public SinkholeDisaster(ServerLevel level, Vec3 center, float intensity, int warnTicks, boolean natural) {
@@ -34,6 +35,7 @@ public class SinkholeDisaster extends Disaster {
         this.depth = (int) (36 + 20 * intensity);
         this.rings = (int) Math.ceil(holeRadius / ringWidth);
         this.ringInterval = 9;
+        this.wobblePhase = random.nextDouble() * Math.PI * 2;
         this.baseY = Terrain.solidGround(level, Mth.floor(center.x), Mth.floor(center.z));
         this.activeTicks = Math.max(activeTicks, rings * ringInterval + 260);
     }
@@ -45,8 +47,12 @@ public class SinkholeDisaster extends Disaster {
 
     @Override
     protected void onStart() {
+    }
+
+    @Override
+    protected void syncAnchor() {
         anchor.setRadius(holeRadius);
-        anchor.setA(0);
+        anchor.setA(collapsed < 0 ? 0 : Math.min(holeRadius, (collapsed + 1) * ringWidth));
         anchor.setB(holeRadius);
         anchor.setC(depth);
     }
@@ -137,7 +143,8 @@ public class SinkholeDisaster extends Disaster {
         for (int dx = -ri; dx <= ri; dx++) {
             for (int dz = -ri; dz <= ri; dz++) {
                 double ang = Math.atan2(dz, dx);
-                double d = Math.sqrt(dx * dx + dz * dz) - Math.sin(ang * 6 + ring) * 0.8;
+                // keep the same wobble contour across every ring so consecutive rings partition the hole with no stray pillars
+                double d = Math.sqrt(dx * dx + dz * dz) - Math.sin(ang * 6 + wobblePhase) * 0.8;
                 if (d < r0 || d >= r1 || d > holeRadius + 0.5) {
                     continue;
                 }
@@ -158,7 +165,11 @@ public class SinkholeDisaster extends Disaster {
                     fallingBudget--;
                     BlockPos at = new BlockPos(x, top, z);
                     BlockState fall = Terrain.debrisLook(topState);
-                    blocks.run(lvl -> FallingBlockEntity.fall(lvl, at, fall));
+                    blocks.run(lvl -> {
+                        if (lvl.isLoaded(at)) {
+                            FallingBlockEntity.fall(lvl, at, fall);
+                        }
+                    });
                 } else if (!topState.isAir() && chance(0.04)) {
                     DebrisEntity d2 = debris(new Vec3(x + 0.5, top + 1, z + 0.5), topState, new Vec3(-dx * 0.02, rand(0.3, 0.6), -dz * 0.02));
                     if (d2 != null) {

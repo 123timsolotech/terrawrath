@@ -32,7 +32,8 @@ public class TsunamiDisaster extends Disaster {
     private final boolean hasSea;
     private double front;
     private final LongArrayList drained = new LongArrayList();
-    private boolean refilled;
+    private boolean refillQueued;
+    private boolean refillCompleted;
     private double drainCursor;
 
     public TsunamiDisaster(ServerLevel level, Vec3 center, float intensity, int warnTicks, boolean natural, Vec3 viewer, Vec3 viewDir) {
@@ -95,13 +96,17 @@ public class TsunamiDisaster extends Disaster {
 
     @Override
     protected void onStart() {
+        drainCursor = shoreDist - 6;
+    }
+
+    @Override
+    protected void syncAnchor() {
         anchor.setRadius(width / 2);
         anchor.setA((float) front);
         anchor.setB((float) Math.atan2(dirZ, dirX));
-        anchor.setC(waveHeight * 0.5F);
+        anchor.setC(phase == com.terrawrath.entity.DisasterEntity.ENDING ? 0 : waveHeight * (phase == com.terrawrath.entity.DisasterEntity.WARNING ? 0.5F : heightFactor()));
         anchor.setD(width);
         anchor.setPos(center.x, seaY, center.z);
-        drainCursor = shoreDist - 6;
     }
 
     @Override
@@ -173,11 +178,12 @@ public class TsunamiDisaster extends Disaster {
             phaseTick = activeTicks; // done rolling
             return;
         }
-        if (!refilled && front < shoreDist - 4) {
-            refilled = true;
+        if (!refillQueued && front < shoreDist - 4) {
+            refillQueued = true;
             for (int i = 0; i < drained.size(); i++) {
                 blocks.set(BlockPos.of(drained.getLong(i)), Blocks.WATER.defaultBlockState(), BlockQueue.FAST);
             }
+            blocks.run(lvl -> refillCompleted = true);
         }
         if (Math.abs(front) < speed * 1.5) {
             sound(new Vec3(center.x, seaY + 5, center.z), TWRegistry.WAVE_CRASH.get(), 12.0F, 0.8F);
@@ -291,8 +297,8 @@ public class TsunamiDisaster extends Disaster {
 
     @Override
     protected void onStop() {
-        if (!refilled && !drained.isEmpty()) {
-            // stopped early: give the sea back immediately
+        if (!refillCompleted && !drained.isEmpty()) {
+            // stopped early or while refill queue was still draining: restore any remaining dry seabed immediately
             BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
             for (int i = 0; i < drained.size(); i++) {
                 p.set(drained.getLong(i));
@@ -300,6 +306,7 @@ public class TsunamiDisaster extends Disaster {
                     level.setBlock(p, Blocks.WATER.defaultBlockState(), BlockQueue.FAST);
                 }
             }
+            refillCompleted = true;
         }
     }
 }

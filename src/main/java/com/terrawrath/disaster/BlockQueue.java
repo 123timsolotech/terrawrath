@@ -5,6 +5,7 @@ import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -65,8 +66,8 @@ public final class BlockQueue {
                     continue;
                 }
                 BlockState current = level.getBlockState(cursor);
-                if (current == s.state || current.getDestroySpeed(level, cursor) < 0) {
-                    continue; // unchanged or unbreakable (bedrock, portals...)
+                if (current == s.state || current.getDestroySpeed(level, cursor) < 0 || current.is(Blocks.SPAWNER)) {
+                    continue; // unchanged or protected (bedrock, portals, spawners...)
                 }
                 level.setBlock(cursor, s.state, s.flags);
             } else if (op instanceof RunOp r) {

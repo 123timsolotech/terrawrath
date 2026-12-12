@@ -61,6 +61,7 @@ public class TWParticle extends SingleQuadParticle {
         this.gravity = 0;
         this.friction = 1.0F;
         this.lifetime = 40;
+        this.alpha = 0F;
         this.roll = this.oRoll = this.random.nextFloat() * Mth.TWO_PI;
         track();
     }
@@ -69,7 +70,12 @@ public class TWParticle extends SingleQuadParticle {
     public TWParticle color(int start, int end) { this.color0 = start; this.color1 = end; return applyColor(0); }
     public TWParticle size(float s) { this.size0 = this.size1 = s; this.quadSize = s; return this; }
     public TWParticle size(float start, float end) { this.size0 = start; this.size1 = end; this.quadSize = start; return this; }
-    public TWParticle alpha(float start, float end) { this.alpha0 = start; this.alpha1 = end; return this; }
+    public TWParticle alpha(float start, float end) {
+        this.alpha0 = start;
+        this.alpha1 = end;
+        this.alpha = fadeIn > 0 ? 0F : Mth.clamp(start, 0, 1);
+        return this;
+    }
     public TWParticle life(int ticks) { this.lifetime = Math.max(1, ticks); track(); return this; }
     public TWParticle gravity(float g) { this.gravity = g; return this; }
     public TWParticle drag(float d) { this.drag = d; return this; }
@@ -80,7 +86,11 @@ public class TWParticle extends SingleQuadParticle {
     public TWParticle bright() { this.fullBright = true; return this; }
     public TWParticle animated() { this.animate = true; setSpriteFromAge(sprites); return this; }
     public TWParticle collide() { this.hasPhysics = true; return this; }
-    public TWParticle fadeIn(float f) { this.fadeIn = f; return this; }
+    public TWParticle fadeIn(float f) {
+        this.fadeIn = f;
+        this.alpha = f > 0 ? 0F : Mth.clamp(alpha0, 0, 1);
+        return this;
+    }
 
     private TWParticle applyColor(float t) {
         int c = color0 == color1 ? color0 : lerp(color0, color1, t);

@@ -50,12 +50,16 @@ public class TornadoDisaster extends Disaster {
 
     @Override
     protected void onStart() {
+        anchor.setShake(0.08F);
+    }
+
+    @Override
+    protected void syncAnchor() {
         anchor.setRadius(baseRadius);
         anchor.setA(height);
         anchor.setB(baseRadius);
         anchor.setC(topRadius);
         anchor.setD((float) heading);
-        anchor.setShake(0.08F);
     }
 
     @Override
@@ -119,7 +123,7 @@ public class TornadoDisaster extends Disaster {
         double dist = Math.sqrt(away.x * away.x + away.z * away.z);
         if (dist > 150) {
             double back = Math.atan2(-away.z, -away.x);
-            heading += Mth.wrapDegrees((float) Math.toDegrees(back - heading)) * 0.002;
+            heading += Math.toRadians(Mth.wrapDegrees((float) Math.toDegrees(back - heading))) * 0.08;
         }
         double nx = center.x + Math.cos(heading) * speed * factor;
         double nz = center.z + Math.sin(heading) * speed * factor;

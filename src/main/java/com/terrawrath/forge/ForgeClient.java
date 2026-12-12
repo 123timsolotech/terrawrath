@@ -9,6 +9,7 @@ import net.minecraftforge.client.event.AddGuiOverlayLayersEvent;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.RegisterParticleProvidersEvent;
 import net.minecraftforge.client.event.ViewportEvent;
+import net.minecraftforge.client.gui.overlay.ForgeLayeredDraw;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.bus.BusGroup;
 
@@ -33,8 +34,14 @@ public final class ForgeClient {
                 event.registerSpriteSet(e.type().get(), sprites -> FX.provider(e.kind(), sprites));
             }
         });
-        AddGuiOverlayLayersEvent.BUS.addListener(event ->
-            event.getLayeredDraw().add(TerraWrath.id("disaster_overlay"), HudOverlay::render));
+        AddGuiOverlayLayersEvent.BUS.addListener(event -> {
+            event.getLayeredDraw().addBelow(ForgeLayeredDraw.VANILLA_ROOT, TerraWrath.id("lens"),
+                ForgeLayeredDraw.PRE_SLEEP_STACK, HudOverlay::renderLens);
+            event.getLayeredDraw().add(TerraWrath.id("disaster_overlay"), (gg, dt) -> {
+                gg.nextStratum();
+                HudOverlay.renderOverlays(gg, dt);
+            });
+        });
         TickEvent.ClientTickEvent.Post.BUS.addListener(event -> TWClient.clientTick());
         ViewportEvent.ComputeCameraAngles.BUS.addListener(event -> {
             float[] s = ClientFX.cameraShake((float) event.getPartialTick());

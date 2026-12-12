@@ -43,6 +43,7 @@ public final class LensEffect {
     private static int copyW, copyH;
     private static boolean failed;
     private static float strength;
+    private static long lastFrameNs;
     /** Set while the lens is queued this frame: the frame is then copied right before the GUI draws. */
     private static boolean wanted;
     private static int grabbedFrames;
@@ -50,29 +51,53 @@ public final class LensEffect {
 
     private LensEffect() {}
 
+    /** Releases cached GPU resources and resets state when leaving a world. */
+    public static void reset() {
+        strength = 0;
+        lastFrameNs = 0;
+        wanted = false;
+        grabbedFrames = 0;
+        release();
+    }
+
     public static void render(Minecraft mc, GuiGraphicsExtractor gg, int w, int h, float pt) {
         if (failed || mc.level == null || mc.player == null) {
             return;
         }
-        DisasterEntity hole = null;
-        for (Entity e : mc.level.entitiesForRendering()) {
-            if (e instanceof DisasterEntity d && d.disasterType() == DisasterType.EVENT_HORIZON && d.phase() == DisasterEntity.ACTIVE) {
-                hole = d;
-            }
-        }
         Camera camera = mc.gameRenderer.mainCamera();
         Vec3 cp = camera.position();
+        DisasterEntity hole = null;
+        double bestD2 = Double.MAX_VALUE;
+        for (Entity e : mc.level.entitiesForRendering()) {
+            if (e instanceof DisasterEntity d && d.disasterType() == DisasterType.EVENT_HORIZON && d.phase() == DisasterEntity.ACTIVE) {
+                double d2 = d.position().distanceToSqr(cp);
+                if (d2 < bestD2) {
+                    bestD2 = d2;
+                    hole = d;
+                }
+            }
+        }
         float target = 0;
         float rh = 0;
         double dist = 0;
         if (hole != null) {
             DisasterClientState cs = DisasterClientState.of(hole);
             rh = Math.max(0.5F, cs.initialised ? cs.a(pt) : hole.a());
-            dist = cp.distanceTo(hole.position());
+            dist = Math.sqrt(bestD2);
             double near = rh * 1.6, far = rh * 14;
             target = (float) Math.pow(Mth.clamp(1 - (dist - near) / (far - near), 0, 1), 1.3);
         }
-        strength += (target - strength) * 0.08F;
+        long now = System.nanoTime();
+        double dtSec = lastFrameNs == 0 ? 1.0 / 60.0 : Mth.clamp((now - lastFrameNs) / 1.0E9, 0.0, 0.1);
+        lastFrameNs = now;
+        float blend = (float) (1.0 - Math.exp(-dtSec * 4.8));
+        strength += (target - strength) * blend;
+        if (hole == null && strength < 0.005F && copy != null) {
+            strength = 0;
+            grabbedFrames = 0;
+            release();
+            return;
+        }
         if (strength < 0.02F || hole == null || dist < rh * 1.05) {
             return;
         }

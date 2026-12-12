@@ -81,9 +81,22 @@ public final class ClientFX {
         lightning *= 0.62F;
         if (mc.level == null || mc.player == null) {
             restoreClouds(mc);
+            com.terrawrath.client.gui.LensEffect.reset();
             weight = 0;
-            shake = 0;
-            dilation = 0;
+            fogWeight = 0;
+            fogEnd = 1000;
+            lightFactor = 1;
+            lightTint.set(1, 1, 1);
+            stars = 0;
+            cloudVisibility = 1;
+            shake = prevShake = 0;
+            punch = prevPunch = 0;
+            flash = prevFlash = 0;
+            lightning = prevLightning = 0;
+            dilation = prevDilation = 0;
+            cineFov = prevCineFov = 0;
+            whiteTicks = -1;
+            white = prevWhite = 0;
             frost = heat = dread = 0;
             return;
         }
@@ -222,7 +235,9 @@ public final class ClientFX {
      * session and put the player's setting back afterwards. The options file is never written.
      */
     private static void shaderClouds(Minecraft mc) {
-        boolean hide = cloudVisibility < 0.5F && com.terrawrath.client.render.ShaderCompat.shaderPack();
+        // restore clouds whenever a settings/pause screen is open so editing video options never persists OFF
+        boolean inMenu = mc.gui.screen() != null && !(mc.gui.screen() instanceof com.terrawrath.client.gui.ControlPanelScreen);
+        boolean hide = !inMenu && cloudVisibility < 0.5F && com.terrawrath.client.render.ShaderCompat.shaderPack();
         if (hide && savedClouds == null) {
             savedClouds = mc.options.cloudStatus().get();
             if (savedClouds != CloudStatus.OFF) {
@@ -381,7 +396,8 @@ public final class ClientFX {
             Vector4f c = data.color;
             float w = weight * 0.92F;
             float k = daylight(c.x, c.y, c.z) * fl();
-            c.set(Mth.lerp(w, c.x, fog.x * k), Mth.lerp(w, c.y, fog.y * k), Mth.lerp(w, c.z, fog.z * k), c.w);
+            c.set(Mth.clamp(Mth.lerp(w, c.x, fog.x * k), 0, 1), Mth.clamp(Mth.lerp(w, c.y, fog.y * k), 0, 1),
+                Mth.clamp(Mth.lerp(w, c.z, fog.z * k), 0, 1), c.w);
         }
     }
 
@@ -403,7 +419,9 @@ public final class ClientFX {
         }
         float w = weight * 0.95F;
         float k = daylight(base.x(), base.y(), base.z()) * fl();
-        return new Vector3f(Mth.lerp(w, base.x(), sky.x * k), Mth.lerp(w, base.y(), sky.y * k), Mth.lerp(w, base.z(), sky.z * k));
+        return new Vector3f(Mth.clamp(Mth.lerp(w, base.x(), sky.x * k), 0, 1),
+            Mth.clamp(Mth.lerp(w, base.y(), sky.y * k), 0, 1),
+            Mth.clamp(Mth.lerp(w, base.z(), sky.z * k), 0, 1));
     }
 
     public static Vector3fc fogColor(Vector3fc base) {
@@ -412,7 +430,9 @@ public final class ClientFX {
         }
         float w = weight * 0.92F;
         float k = daylight(base.x(), base.y(), base.z());
-        return new Vector3f(Mth.lerp(w, base.x(), fog.x * k), Mth.lerp(w, base.y(), fog.y * k), Mth.lerp(w, base.z(), fog.z * k));
+        return new Vector3f(Mth.clamp(Mth.lerp(w, base.x(), fog.x * k), 0, 1),
+            Mth.clamp(Mth.lerp(w, base.y(), fog.y * k), 0, 1),
+            Mth.clamp(Mth.lerp(w, base.z(), fog.z * k), 0, 1));
     }
 
     public static Vector4fc cloudColor(Vector4fc base) {

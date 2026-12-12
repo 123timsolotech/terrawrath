@@ -80,6 +80,7 @@ public abstract class Disaster {
         anchor.setTimer(warnTicks);
         level.addFreshEntity(anchor);
         onStart();
+        syncAnchor();
         updateBarPlayers();
         for (ServerPlayer p : playersWithin(420)) {
             playAt(p, TWRegistry.WARNING.get(), 1.0F, 1.0F);
@@ -99,7 +100,9 @@ public abstract class Disaster {
             anchor.setPos(center.x, center.y, center.z);
             anchor.setDisasterType(type);
             anchor.setIntensity(intensity);
+            anchor.setPhase(phase);
             level.addFreshEntity(anchor);
+            syncAnchor();
         }
         if (age % 20 == 1) {
             updateBarPlayers();
@@ -114,7 +117,13 @@ public abstract class Disaster {
                 return false;
             });
             for (Scheduled s : due) {
+                if (finished) {
+                    return;
+                }
                 s.task.run();
+            }
+            if (finished) {
+                return;
             }
         }
         switch (phase) {
@@ -146,7 +155,10 @@ public abstract class Disaster {
             }
             default -> {}
         }
-        int length = phase == DisasterEntity.WARNING ? warnTicks : phase == DisasterEntity.ACTIVE ? activeTicks : endTicks;
+        if (finished) {
+            return;
+        }
+        int length = Math.max(1, phase == DisasterEntity.WARNING ? warnTicks : phase == DisasterEntity.ACTIVE ? activeTicks : endTicks);
         anchor.setPhase(phase);
         anchor.setTimer(Math.max(0, length - phaseTick));
         anchor.setProgress(Mth.clamp(phaseTick / (float) length, 0, 1));
@@ -170,6 +182,8 @@ public abstract class Disaster {
 
     private void finish() {
         finished = true;
+        blocks.clear();
+        scheduled.clear();
         onStop();
         bar.removeAllPlayers();
         if (anchor != null) {
@@ -209,6 +223,9 @@ public abstract class Disaster {
     // ------------------------------------------------------------------ hooks
 
     protected void onStart() {}
+
+    /** Restores subclass-specific synced parameters on {@link #anchor} after spawn or respawn. */
+    protected void syncAnchor() {}
 
     protected void tickWarning() {}
 
@@ -297,8 +314,9 @@ public abstract class Disaster {
 
     protected static void push(Entity e, double x, double y, double z) {
         if (e instanceof Player player) {
-            // players move client-side: add to the motion they actually have and send it to their client
-            player.setDeltaMovement(player.getKnownMovement().add(x, y, z));
+            // players move client-side: accumulate onto any earlier push this tick, otherwise start from known motion
+            Vec3 base = player.syncVelocity ? player.getDeltaMovement() : player.getKnownMovement();
+            player.setDeltaMovement(base.add(x, y, z));
             player.syncVelocity = true;
         } else {
             e.push(x, y, z);
@@ -344,12 +362,34 @@ public abstract class Disaster {
                 continue;
             }
             BlockPos feet = e.blockPosition();
+            if (!level.isLoaded(feet)) {
+                continue;
+            }
             BlockPos head = BlockPos.containing(e.getEyePosition());
             if (!level.getBlockState(head).getCollisionShape(level, head).isEmpty()
                 || !level.getBlockState(feet).getCollisionShape(level, feet).isEmpty()) {
-                int top = Terrain.ground(level, feet.getX(), feet.getZ());
-                e.teleportTo(e.getX(), top + 1.05, e.getZ());
-                e.needsSync = true;
+                int maxY = level.dimensionType().hasCeiling()
+                    ? Math.min(level.getMaxY() - 2, feet.getY() + 24)
+                    : Math.min(level.getMaxY() - 2, Terrain.ground(level, feet.getX(), feet.getZ()) + 2);
+                int safeY = -1;
+                BlockPos.MutableBlockPos scan = new BlockPos.MutableBlockPos(feet.getX(), feet.getY() + 1, feet.getZ());
+                for (int y = feet.getY() + 1; y <= maxY; y++) {
+                    scan.setY(y);
+                    boolean lowFree = level.getBlockState(scan).getCollisionShape(level, scan).isEmpty();
+                    scan.setY(y + 1);
+                    boolean highFree = level.getBlockState(scan).getCollisionShape(level, scan).isEmpty();
+                    if (lowFree && highFree) {
+                        safeY = y;
+                        break;
+                    }
+                }
+                if (safeY < 0 && !level.dimensionType().hasCeiling()) {
+                    safeY = Terrain.ground(level, feet.getX(), feet.getZ()) + 1;
+                }
+                if (safeY >= 0) {
+                    e.teleportTo(e.getX(), safeY + 0.05, e.getZ());
+                    e.needsSync = true;
+                }
             }
         }
     }

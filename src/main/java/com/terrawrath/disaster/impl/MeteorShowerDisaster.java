@@ -28,6 +28,7 @@ public class MeteorShowerDisaster extends Disaster {
     private final double azimuth;
     private final double elevation;
     private final List<Vec3> craters = new ArrayList<>();
+    private final List<MeteorEntity> meteors = new ArrayList<>();
     private boolean colossalLaunched;
     private boolean colossalLanded;
     private final Vec3 viewer;
@@ -57,8 +58,12 @@ public class MeteorShowerDisaster extends Disaster {
 
     @Override
     protected void onStart() {
+    }
+
+    @Override
+    protected void syncAnchor() {
         anchor.setRadius(80);
-        anchor.setA(0);
+        anchor.setA(colossalLaunched && !colossalLanded ? 1 : 0);
         anchor.setB((float) azimuth);
         anchor.setC((float) elevation);
     }
@@ -79,6 +84,7 @@ public class MeteorShowerDisaster extends Disaster {
 
     @Override
     protected void tickActive() {
+        meteors.removeIf(Entity::isRemoved);
         float p = phaseTick / (float) activeTicks;
         anchor.setShake(0.12F);
         if (!colossalLaunched) {
@@ -114,10 +120,21 @@ public class MeteorShowerDisaster extends Disaster {
         }
     }
 
+    @Override
+    protected void onStop() {
+        for (MeteorEntity m : meteors) {
+            if (!m.isRemoved()) {
+                m.discard();
+            }
+        }
+        meteors.clear();
+    }
+
     private Vec3 randomTarget(double minR, double maxR) {
         double a = random.nextDouble() * Math.PI * 2, r = minR + Math.sqrt(random.nextDouble()) * (maxR - minR);
         int x = Mth.floor(center.x + Math.cos(a) * r), z = Mth.floor(center.z + Math.sin(a) * r);
-        return new Vec3(x + 0.5, Terrain.top(level, x, z) + 1, z + 0.5);
+        double y = Terrain.loaded(level, x, z) ? Terrain.top(level, x, z) + 1 : center.y;
+        return new Vec3(x + 0.5, y, z + 0.5);
     }
 
     private void launch(Vec3 target, double size, boolean impact) {
@@ -128,8 +145,9 @@ public class MeteorShowerDisaster extends Disaster {
         Vec3 from = target.subtract(dir.scale(dist));
         double speed = rand(2.6, 3.4);
         float s = (float) size;
-        MeteorEntity.launch(level, from, dir.scale(speed), target, MeteorEntity.KIND_METEOR, s, 0,
-            impact ? m -> impact(m.position(), s) : m -> {});
+        MeteorEntity m = MeteorEntity.launch(level, from, dir.scale(speed), target, MeteorEntity.KIND_METEOR, s, 0,
+            impact ? hit -> impact(hit.position(), s) : hit -> {});
+        meteors.add(m);
     }
 
     private void launchColossal() {
@@ -139,9 +157,11 @@ public class MeteorShowerDisaster extends Disaster {
         if (viewer != null) {
             Vec3 toCenter = center.subtract(viewer);
             double d = Math.max(45, Math.min(70, Math.sqrt(toCenter.x * toCenter.x + toCenter.z * toCenter.z)));
-            Vec3 flat = new Vec3(toCenter.x, 0, toCenter.z).normalize();
+            Vec3 flat = new Vec3(toCenter.x, 0, toCenter.z);
+            flat = flat.lengthSqr() < 1e-4 ? new Vec3(1, 0, 0) : flat.normalize();
             int x = Mth.floor(viewer.x + flat.x * d), z = Mth.floor(viewer.z + flat.z * d);
-            target = new Vec3(x + 0.5, Terrain.top(level, x, z) + 1, z + 0.5);
+            double y = Terrain.loaded(level, x, z) ? Terrain.top(level, x, z) + 1 : center.y;
+            target = new Vec3(x + 0.5, y, z + 0.5);
         } else {
             target = center;
         }
@@ -149,7 +169,8 @@ public class MeteorShowerDisaster extends Disaster {
         Vec3 dir = travelDir(elev);
         Vec3 from = target.subtract(dir.scale(100 / Math.cos(elev)));
         float size = 13 + 5 * intensity;
-        MeteorEntity.launch(level, from, dir.scale(0.95), target, MeteorEntity.KIND_COLOSSAL, size, 0, m -> colossalImpact(m.position(), size));
+        MeteorEntity m = MeteorEntity.launch(level, from, dir.scale(0.95), target, MeteorEntity.KIND_COLOSSAL, size, 0, hit -> colossalImpact(hit.position(), size));
+        meteors.add(m);
         for (ServerPlayer p : playersWithin(400)) {
             playAt(p, TWRegistry.WARNING.get(), 1.0F, 0.8F);
             playAt(p, TWRegistry.SIREN.get(), 1.0F, 1.1F);
@@ -160,8 +181,11 @@ public class MeteorShowerDisaster extends Disaster {
     }
 
     private void impact(Vec3 at, float size) {
+        if (isFinished()) {
+            return;
+        }
         float r = 2.2F + size * 1.25F * (0.8F + intensity * 0.2F);
-        level.explode(null, at.x, at.y, at.z, 2.0F + size, true, Level.ExplosionInteraction.NONE);
+        level.explode(null, at.x, at.y, at.z, 2.0F + size, terrain(), Level.ExplosionInteraction.NONE);
         sound(at, TWRegistry.IMPACT.get(), 6.0F + size * 2, 0.9F + random.nextFloat() * 0.3F);
         ShockwaveEntity.spawn(level, at, 10 + size * 6, 0.2F + size * 0.12F, 0xFFB15A, 22);
         particles(TWRegistry.P_EMBER.get(), at.add(0, 1, 0), 40, 2.0, 0.35);
@@ -187,11 +211,14 @@ public class MeteorShowerDisaster extends Disaster {
     }
 
     private void colossalImpact(Vec3 at, float size) {
+        if (isFinished()) {
+            return;
+        }
         colossalLanded = true;
         anchor.setA(0);
         anchor.fireEvent();
         float r = 15 + 6 * intensity;
-        level.explode(null, at.x, at.y, at.z, 9.0F, true, Level.ExplosionInteraction.NONE);
+        level.explode(null, at.x, at.y, at.z, 9.0F, terrain(), Level.ExplosionInteraction.NONE);
         ShockwaveEntity.spawn(level, at.add(0, 1, 0), 150, 1.6F, 0xFFD39A, 70);
         sound(at, TWRegistry.IMPACT.get(), 40.0F, 0.5F);
         sound(at, TWRegistry.SHOCKWAVE.get(), 40.0F, 0.6F);

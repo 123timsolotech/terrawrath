@@ -84,7 +84,11 @@ def main():
     os.makedirs(mods, exist_ok=True)
     for f in os.listdir(mods):
         os.remove(os.path.join(mods, f))
-    shutil.copy(os.path.join(PROJ, "build", "libs", "terrawrath-1.1.1.jar"), mods)
+    libs_dir = os.path.join(PROJ, "build", "libs")
+    jars = sorted(f for f in os.listdir(libs_dir) if f.startswith("terrawrath-") and f.endswith(".jar"))
+    if not jars:
+        raise FileNotFoundError(f"No terrawrath-*.jar found in {libs_dir}")
+    shutil.copy(os.path.join(libs_dir, jars[-1]), mods)
     if with_api:
         api = fetch("https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.164.0+26.3/fabric-api-0.164.0+26.3.jar",
                     os.path.join(LIBDIR, "fabric-api-0.164.0+26.3.jar"))

@@ -52,9 +52,9 @@ public final class Terrain {
         return s.getFluidState().is(FluidTags.WATER);
     }
 
-    /** Things wind and water rip away: plants, leaves, logs, soil, glass, wood, wool. Not stone. */
+    /** Things wind and water rip away: plants, leaves, logs, soil, glass, wood, wool. Not stone or fluids. */
     public static boolean weak(BlockState s) {
-        if (s.isAir() || !s.getFluidState().isEmpty() && s.getBlock() == Blocks.WATER) {
+        if (s.isAir() || s.is(Blocks.WATER) || s.is(Blocks.LAVA) || s.is(Blocks.BUBBLE_COLUMN)) {
             return false;
         }
         if (s.is(BlockTags.LEAVES) || s.is(BlockTags.LOGS) || s.is(BlockTags.PLANKS) || s.is(BlockTags.WOOL)
