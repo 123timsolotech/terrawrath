@@ -70,13 +70,6 @@ public final class DisasterManager {
         return d;
     }
 
-    /** Max distance at which a player's client will actually track and render the disaster anchor. */
-    private static double maxVisibleDistance(ServerLevel level, Player player) {
-        int serverView = level.getServer() != null ? level.getServer().getPlayerList().getViewDistance() : 10;
-        int effective = player instanceof ServerPlayer sp ? Math.min(sp.requestedViewDistance(), serverView) : serverView;
-        return Math.max(48, Math.max(2, effective) * 16 - 24);
-    }
-
     /** Where a disaster should appear relative to the player, tuned so it frames well on camera. */
     public static Vec3 placementFor(ServerLevel level, Player player, DisasterType type, Placement placement, float intensity) {
         // the volcano must never grow on top of the player: stand well outside its base radius
@@ -115,7 +108,6 @@ public final class DisasterManager {
             double ang = RANDOM.nextDouble() * Math.PI * 2;
             flat = new Vec3(Math.cos(ang), 0, Math.sin(ang));
         }
-        dist = Math.min(dist, maxVisibleDistance(level, player));
         int x = Mth.floor(player.getX() + flat.x * dist);
         int z = Mth.floor(player.getZ() + flat.z * dist);
         level.getChunk(x >> 4, z >> 4);
@@ -220,7 +212,6 @@ public final class DisasterManager {
             case VOLCANO -> volcanoClearance + RANDOM.nextDouble() * 15;
             default -> 90 + RANDOM.nextDouble() * 50;
         };
-        dist = Math.min(dist, maxVisibleDistance(overworld, target));
         int x = Mth.floor(target.getX() + Math.cos(ang) * dist);
         int z = Mth.floor(target.getZ() + Math.sin(ang) * dist);
         overworld.getChunk(x >> 4, z >> 4);

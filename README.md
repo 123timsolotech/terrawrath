@@ -18,7 +18,7 @@ One jar works on both **Fabric** and **Forge**, and it works with **shader packs
 1. Download `terrawrath-1.1.2.jar` from the Releases page.
 2. Put it in your instance's `mods` folder.
 3. Optional: add **Sodium + Iris** and any shader pack. TerraWrath registers its effects with Iris automatically.
-4. Recommended **render distance: 12+ chunks** for the best wide-horizon shots (disasters automatically clamp closer when playing at lower render distances like 8–10 chunks so they stay visible).
+4. Recommended **render distance: 12+ chunks** so far-horizon disasters like Event Horizon and Volcano stay in full view.
 
 Java 25 is required, as for Minecraft 26.3 itself.
 
@@ -58,7 +58,7 @@ Java 25 is required, as for Minecraft 26.3 itself.
 - **HUD & Gravitational Lens layering fixed on both Fabric and Forge:** gravitational lensing renders behind the vanilla HUD while Emergency Alert banners, flashes, cinematic letterbox bars and the supernova white-out render cleanly on top.
 - **Volcano & explosions now honor `terrainDestruction: false`:** volcanoes erupt visually at ground level without raising a mountain/crater, and meteor/lava-bomb explosions no longer ignite fires when terrain destruction is disabled.
 - **Tsunami Stop All restores drained ocean reliably:** stopping a tsunami while the seabed refill queue is still draining immediately finishes refilling any dry trench.
-- **Low render-distance visibility & natural volcano safety:** spawn distances clamp inside the player/server view distance so disasters stay visible even at 8–10 chunks, and natural volcanoes stay outside their own base footprint.
+- **Natural volcano safety:** natural survival volcanoes now keep the same base clearance as the Control Panel so they never grow directly on top of the player.
 - **Event Horizon & Superstorm overlap fixes:** overlapping Event Horizons can no longer leave singleplayer permanently in slow motion (and Open-to-LAN worlds are no longer slowed for everyone); overlapping Superstorms restore weather cleanly only when the last storm ends.
 - **Terrain & disaster polish:** fixed sinkhole stray pillars, earthquake branch-crack timing, blizzard spike player clearance/unstick and floating snow layers, tornadoes/tsunamis ripping lava as debris, spawner protection in `BlockQueue`, anchor respawn state recovery, unloaded-chunk guards, and in-flight meteors stopping on `/disaster stop`.
 - **Client stability & visuals:** full `ClientFX` + `LensEffect` cleanup on world leave (including freeing the full-screen GPU texture), frame-rate-independent lens/iris smoothing, shader-cloud option preservation, particle fade-in pop fix, `F3+T` audio loop recovery, unclamped flash sky colors, and Iris supernova visibility.
