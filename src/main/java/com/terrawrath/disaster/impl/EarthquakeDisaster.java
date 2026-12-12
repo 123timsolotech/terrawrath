@@ -26,12 +26,14 @@ public class EarthquakeDisaster extends Disaster {
         final List<double[]> path = new ArrayList<>(); // x, z, direction
         final double widthScale;
         final double depthScale;
+        final int startAt;
         int front;
         int opened;
 
-        Crack(double widthScale, double depthScale) {
+        Crack(double widthScale, double depthScale, int startAt) {
             this.widthScale = widthScale;
             this.depthScale = depthScale;
+            this.startAt = startAt;
         }
     }
 
@@ -48,16 +50,15 @@ public class EarthquakeDisaster extends Disaster {
         double base = random.nextDouble() * Math.PI * 2;
         for (int i = 0; i < count; i++) {
             double dir = base + i * Math.PI * 2 / count + rand(-0.4, 0.4);
-            Crack c = new Crack(1.0, 1.0);
+            Crack c = new Crack(1.0, 1.0, 0);
             trace(c, center.x + Math.cos(dir) * 2, center.z + Math.sin(dir) * 2, dir, (int) (55 + 45 * intensity));
             cracks.add(c);
             // a branch or two off each main crack
             if (c.path.size() > 30) {
                 int at = 12 + random.nextInt(c.path.size() / 2);
                 double[] p = c.path.get(at);
-                Crack b = new Crack(0.55, 0.6);
+                Crack b = new Crack(0.55, 0.6, at);
                 trace(b, p[0], p[1], p[2] + (random.nextBoolean() ? 0.8 : -0.8), (int) (18 + 16 * intensity));
-                b.front = -at; // branch starts when the main crack has passed
                 cracks.add(b);
             }
         }
@@ -83,8 +84,12 @@ public class EarthquakeDisaster extends Disaster {
 
     @Override
     protected void onStart() {
-        anchor.setRadius(60 + 40 * intensity);
         anchor.setShake(0.1F);
+    }
+
+    @Override
+    protected void syncAnchor() {
+        anchor.setRadius(60 + 40 * intensity);
     }
 
     @Override
@@ -96,7 +101,9 @@ public class EarthquakeDisaster extends Disaster {
         if (phaseTick % 8 == 0) {
             double a = random.nextDouble() * Math.PI * 2, r = random.nextDouble() * 40;
             int x = Mth.floor(center.x + Math.cos(a) * r), z = Mth.floor(center.z + Math.sin(a) * r);
-            particles(TWRegistry.P_DUST.get(), new Vec3(x, Terrain.top(level, x, z) + 1, z), 5, 1.5, 0.04);
+            if (Terrain.loaded(level, x, z)) {
+                particles(TWRegistry.P_DUST.get(), new Vec3(x, Terrain.top(level, x, z) + 1, z), 5, 1.5, 0.04);
+            }
         }
     }
 
@@ -148,19 +155,17 @@ public class EarthquakeDisaster extends Disaster {
     }
 
     private void advanceCracks() {
-        int target = (int) crackProgress;
+        int progress = (int) crackProgress;
         for (Crack c : cracks) {
-            while (c.front < Math.min(target, c.path.size())) {
-                if (c.front >= 0) {
-                    glow(c, c.front);
-                }
+            int frontTarget = Math.min(c.path.size(), Math.max(0, progress - c.startAt));
+            while (c.front < frontTarget) {
+                glow(c, c.front);
                 c.front++;
             }
-            // chasm opens a little behind the glowing tip
-            while (c.opened < c.front - 10) {
-                if (c.opened >= 0) {
-                    open(c, c.opened);
-                }
+            // chasm opens a little behind the glowing tip and finishes all the way to the end
+            int openTarget = Math.min(c.path.size(), Math.max(0, progress - c.startAt - 10));
+            while (c.opened < openTarget) {
+                open(c, c.opened);
                 c.opened++;
             }
         }
@@ -212,8 +217,11 @@ public class EarthquakeDisaster extends Disaster {
                     BlockState fall = s;
                     BlockPos at = p.immutable();
                     blocks.run(lvl -> {
-                        if (!lvl.getBlockState(at).isAir()) {
-                            FallingBlockEntity.fall(lvl, at, fall);
+                        if (lvl.isLoaded(at)) {
+                            BlockState cur = lvl.getBlockState(at);
+                            if (!cur.isAir() && !Terrain.protectedBlock(lvl, at, cur)) {
+                                FallingBlockEntity.fall(lvl, at, fall);
+                            }
                         }
                     });
                     continue;
@@ -233,7 +241,10 @@ public class EarthquakeDisaster extends Disaster {
             }
         }
         if (i % 2 == 0) {
-            particles(TWRegistry.P_DUST.get(), new Vec3(pt[0], Terrain.ground(level, Mth.floor(pt[0]), Mth.floor(pt[1])) + 1.5, pt[1]), 18, 2.0, 0.15);
+            int px = Mth.floor(pt[0]), pz = Mth.floor(pt[1]);
+            if (Terrain.loaded(level, px, pz)) {
+                particles(TWRegistry.P_DUST.get(), new Vec3(pt[0], Terrain.ground(level, px, pz) + 1.5, pt[1]), 18, 2.0, 0.15);
+            }
         }
         if (i % 6 == 0) {
             sound(new Vec3(pt[0], center.y, pt[1]), TWRegistry.COLLAPSE.get(), 4.0F, 0.8F + random.nextFloat() * 0.3F);
@@ -254,7 +265,7 @@ public class EarthquakeDisaster extends Disaster {
             int y = ground + random.nextInt(Math.max(1, Math.min(24, top - ground + 2)));
             p.set(x, y, z);
             BlockState s = level.getBlockState(p);
-            if (Terrain.structural(s) && chance(0.6)) {
+            if (Terrain.structural(s) && !Terrain.protectedBlock(level, p, s) && chance(0.6)) {
                 FallingBlockEntity f = FallingBlockEntity.fall(level, p.immutable(), s);
                 f.setHurtsEntities(1.5F, 20);
             } else if (s.is(net.minecraft.tags.BlockTags.LEAVES) && chance(0.3)) {

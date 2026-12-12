@@ -114,7 +114,11 @@ public class MeteorEntity extends Entity {
 
     private void impact(ServerLevel level) {
         if (onImpact != null) {
-            onImpact.accept(this);
+            try {
+                onImpact.accept(this);
+            } catch (Exception e) {
+                TerraWrath.LOG.error("Meteor impact callback failed", e);
+            }
         }
         this.discard();
     }

@@ -70,9 +70,11 @@ public class DebrisEntity extends Entity {
         e.setBlock(state);
         e.entityData.set(DATA_SCALE, scale);
         e.setDeltaMovement(velocity);
+        if (!level.addFreshEntity(e)) {
+            return null;
+        }
         e.counted = true;
         LIVE.incrementAndGet();
-        level.addFreshEntity(e);
         return e;
     }
 

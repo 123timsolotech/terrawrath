@@ -44,6 +44,8 @@
   "terrawrath.warning.eta": "IMPACT IN %s",
   "terrawrath.cinematic.hint": "Cinematic camera. Sneak or use the panel again to exit.",
   "terrawrath.command.unknown": "Unknown disaster '%s'",
+  "terrawrath.command.ceiling_dimension": "Disasters cannot be triggered in dimensions with a ceiling.",
+  "terrawrath.control_panel.no_permission": "Only operators or the singleplayer host can use the Disaster Control Panel.",
   "terrawrath.command.started": "Unleashed %s (intensity %s)",
   "terrawrath.command.stopped": "Stopped %s disaster(s)",
   "terrawrath.command.none": "No disasters are active",

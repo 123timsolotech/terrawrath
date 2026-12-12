@@ -2,6 +2,7 @@ package com.terrawrath.disaster.impl;
 
 import com.terrawrath.disaster.BlockQueue;
 import com.terrawrath.disaster.Disaster;
+import com.terrawrath.disaster.DisasterManager;
 import com.terrawrath.disaster.DisasterType;
 import com.terrawrath.disaster.Terrain;
 import com.terrawrath.entity.BoltEntity;
@@ -23,17 +24,24 @@ import net.minecraft.world.phys.Vec3;
  */
 public class SuperstormDisaster extends Disaster {
     private static final int BOLT_COLOR = 0xE4D6FF;
-    private final boolean wasRaining;
-    private final boolean wasThundering;
+    private static int activeWeatherStorms;
+    private static boolean savedRaining;
+    private static boolean savedThundering;
+
+    private boolean ownsWeather;
     private double windAngle;
     private float wind;
     private int nextMega = 120;
     private final float cloudHeight;
 
+    public static void resetSharedState() {
+        activeWeatherStorms = 0;
+        savedRaining = false;
+        savedThundering = false;
+    }
+
     public SuperstormDisaster(ServerLevel level, Vec3 center, float intensity, int warnTicks, boolean natural) {
         super(level, DisasterType.SUPERSTORM, center, intensity, warnTicks, natural);
-        this.wasRaining = level.isRaining();
-        this.wasThundering = level.isThundering();
         this.windAngle = random.nextDouble() * Math.PI * 2;
         this.cloudHeight = (float) Math.max(center.y + 62, level.getSeaLevel() + 75);
     }
@@ -45,9 +53,23 @@ public class SuperstormDisaster extends Disaster {
 
     @Override
     protected void onStart() {
+        if (DisasterManager.isOverworldLike(level)) {
+            if (activeWeatherStorms == 0) {
+                savedRaining = level.isRaining();
+                savedThundering = level.isThundering();
+            }
+            activeWeatherStorms++;
+            ownsWeather = true;
+            level.getServer().setWeatherParameters(0, warnTicks + activeTicks + endTicks + 200, true, true);
+        }
+    }
+
+    @Override
+    protected void syncAnchor() {
         anchor.setRadius(110 + 40 * intensity);
+        anchor.setA((float) windAngle);
+        anchor.setB(wind);
         anchor.setC(cloudHeight);
-        level.getServer().setWeatherParameters(0, warnTicks + activeTicks + endTicks + 200, true, true);
     }
 
     @Override
@@ -104,9 +126,17 @@ public class SuperstormDisaster extends Disaster {
 
     @Override
     protected void onStop() {
-        if (wasThundering) {
+        if (!ownsWeather) {
+            return;
+        }
+        ownsWeather = false;
+        activeWeatherStorms = Math.max(0, activeWeatherStorms - 1);
+        if (activeWeatherStorms > 0) {
+            return;
+        }
+        if (savedThundering) {
             level.getServer().setWeatherParameters(0, 6000, true, true);
-        } else if (wasRaining) {
+        } else if (savedRaining) {
             level.getServer().setWeatherParameters(0, 6000, true, false);
         } else {
             level.getServer().setWeatherParameters(12000, 0, false, false);
@@ -122,7 +152,8 @@ public class SuperstormDisaster extends Disaster {
     private Vec3 randomPoint(double radius) {
         double a = random.nextDouble() * Math.PI * 2, r = Math.sqrt(random.nextDouble()) * radius;
         int x = Mth.floor(center.x + Math.cos(a) * r), z = Mth.floor(center.z + Math.sin(a) * r);
-        return new Vec3(x + 0.5, Terrain.top(level, x, z) + 1, z + 0.5);
+        double y = Terrain.loaded(level, x, z) ? Terrain.top(level, x, z) + 1 : center.y;
+        return new Vec3(x + 0.5, y, z + 0.5);
     }
 
     private Vec3 nearLivingTarget() {
@@ -139,7 +170,8 @@ public class SuperstormDisaster extends Disaster {
         double minR = t instanceof Player ? 4.5 : 0.5;
         double a = random.nextDouble() * Math.PI * 2, r = minR + random.nextDouble() * (t instanceof Player ? 14 : 4);
         int x = Mth.floor(t.getX() + Math.cos(a) * r), z = Mth.floor(t.getZ() + Math.sin(a) * r);
-        return new Vec3(x + 0.5, Terrain.top(level, x, z) + 1, z + 0.5);
+        double y = Terrain.loaded(level, x, z) ? Terrain.top(level, x, z) + 1 : t.getY();
+        return new Vec3(x + 0.5, y, z + 0.5);
     }
 
     private void strike(Vec3 at, boolean doubleStrike, float strength) {
@@ -162,7 +194,8 @@ public class SuperstormDisaster extends Disaster {
             double a = base + i * Math.PI * 2 / n;
             double r = rand(6, 11);
             int x = Mth.floor(c.x + Math.cos(a) * r), z = Mth.floor(c.z + Math.sin(a) * r);
-            Vec3 at = new Vec3(x + 0.5, Terrain.top(level, x, z) + 1, z + 0.5);
+            double y = Terrain.loaded(level, x, z) ? Terrain.top(level, x, z) + 1 : c.y;
+            Vec3 at = new Vec3(x + 0.5, y, z + 0.5);
             int delay = i == 0 ? 0 : random.nextInt(3);
             if (delay == 0) {
                 strike(at, false, 1.4F);
@@ -182,12 +215,14 @@ public class SuperstormDisaster extends Disaster {
         }
         if (terrain() && chance(0.45)) {
             BlockPos p = BlockPos.containing(at);
-            BlockState below = level.getBlockState(p.below());
-            if (level.getBlockState(p).isAir() && (below.ignitedByLava() || below.is(Blocks.GRASS_BLOCK) || below.is(net.minecraft.tags.BlockTags.LEAVES))) {
-                blocks.set(p, Blocks.FIRE.defaultBlockState(), BlockQueue.PHYSICS);
-            }
-            if (below.is(Blocks.SAND) && chance(0.3)) {
-                blocks.set(p.below(), Blocks.GLASS.defaultBlockState(), BlockQueue.FAST);
+            if (level.isLoaded(p)) {
+                BlockState below = level.getBlockState(p.below());
+                if (level.getBlockState(p).isAir() && (below.ignitedByLava() || below.is(Blocks.GRASS_BLOCK) || below.is(net.minecraft.tags.BlockTags.LEAVES))) {
+                    blocks.set(p, Blocks.FIRE.defaultBlockState(), BlockQueue.PHYSICS);
+                }
+                if (below.is(Blocks.SAND) && chance(0.3)) {
+                    blocks.set(p.below(), Blocks.GLASS.defaultBlockState(), BlockQueue.FAST);
+                }
             }
         }
         particles(TWRegistry.P_SPARK.get(), at.add(0, 0.5, 0), 20, 0.8, 0.4);

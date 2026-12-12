@@ -10,8 +10,9 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.world.item.CreativeModeTab;
 
 /**
- * Fabric entrypoint: registers everything straight into the vanilla registries (no Fabric API required).
- * Server hooks (tick, commands, joins) are wired with mixins in {@code com.terrawrath.fabric.mixin}.
+ * Fabric entrypoint: registers everything straight into the vanilla registries (Fabric API is used for
+ * creative-tab pagination). Server hooks (tick, commands, joins) are wired with mixins in
+ * {@code com.terrawrath.fabric.mixin}.
  */
 public final class TerraWrathFabric implements ModInitializer {
     @Override

@@ -13,6 +13,7 @@ import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -36,17 +37,26 @@ public final class HudOverlay {
 
     private HudOverlay() {}
 
-    public static void render(GuiGraphicsExtractor gg, DeltaTracker dt) {
+    /** Drawn BEFORE the vanilla HUD so gravitational lensing bends the world without covering crosshairs/hotbars. */
+    public static void renderLens(GuiGraphicsExtractor gg, DeltaTracker dt) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level == null || mc.player == null) {
+        if (mc.level == null || mc.player == null || mc.gui.screen() instanceof LevelLoadingScreen) {
+            return;
+        }
+        float pt = dt.getGameTimeDeltaPartialTick(false);
+        LensEffect.render(mc, gg, gg.guiWidth(), gg.guiHeight(), pt);
+    }
+
+    /** Drawn AFTER the vanilla HUD so emergency banners, flashes, letterbox and the supernova white-out sit on top. */
+    public static void renderOverlays(GuiGraphicsExtractor gg, DeltaTracker dt) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null || mc.player == null || mc.gui.screen() instanceof LevelLoadingScreen) {
             return;
         }
         float pt = dt.getGameTimeDeltaPartialTick(false);
         int w = gg.guiWidth(), h = gg.guiHeight();
         float time = mc.level.getGameTime() + pt;
 
-        // ---- gravitational lensing around the black hole (drawn first, everything else stays on top)
-        LensEffect.render(mc, gg, w, h, pt);
         // ---- dread vignette (darkens edges while a disaster is near or building up)
         float vig = Math.max(ClientFX.weight() * 0.55F, ClientFX.dread * (0.55F + 0.25F * Mth.sin(time * 0.25F)));
         if (vig > 0.01F) {
@@ -235,6 +245,7 @@ public final class HudOverlay {
     // ------------------------------------------------------------------ event horizon screen effects
 
     private static float irisX = -1, irisY = -1;
+    private static long irisLastNs;
 
     /**
      * The dark closes in: first from the sides of the screen, then as a shrinking circle until only the
@@ -245,6 +256,7 @@ public final class HudOverlay {
         DisasterEntity hole = nearestHorizon(mc, 700);
         if (hole == null || hole.phase() == DisasterEntity.ENDING) {
             irisX = -1;
+            irisLastNs = 0;
             return;
         }
         DisasterClientState cs = DisasterClientState.of(hole);
@@ -275,12 +287,16 @@ public final class HudOverlay {
         if (close > 0.01F) {
             float[] scr = project(mc, hole.position(), w, h);
             float tx = scr != null ? scr[0] : w / 2F, ty = scr != null ? scr[1] : h * 0.4F;
+            long now = System.nanoTime();
+            double dtSec = irisLastNs == 0 ? 1.0 / 60.0 : Mth.clamp((now - irisLastNs) / 1.0E9, 0.0, 0.1);
+            irisLastNs = now;
             if (irisX < 0) {
                 irisX = tx;
                 irisY = ty;
             } else {
-                irisX += (tx - irisX) * 0.2F;
-                irisY += (ty - irisY) * 0.2F;
+                float alpha = (float) (1.0 - Math.exp(-dtSec * 12.0));
+                irisX += (tx - irisX) * alpha;
+                irisY += (ty - irisY) * alpha;
             }
             float maxR = (float) Math.hypot(w, h) * 1.25F / 0.62F;
             float minR = h * 0.11F / 0.62F;

@@ -60,6 +60,10 @@ public final class DisasterCommand {
 
     private static int start(CommandContext<CommandSourceStack> ctx, float intensity, String placement) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
+        if (!DisasterManager.isOverworldLike(player.level()) && player.level().dimensionType().hasCeiling()) {
+            ctx.getSource().sendFailure(Component.translatable("terrawrath.command.ceiling_dimension"));
+            return 0;
+        }
         String id = StringArgumentType.getString(ctx, "type");
         DisasterType type = DisasterType.byId(id);
         if (type == null) {
@@ -67,14 +71,24 @@ public final class DisasterCommand {
             return 0;
         }
         Disaster d = DisasterManager.start(player, type, intensity, placement(placement));
+        if (d == null) {
+            return 0;
+        }
         ctx.getSource().sendSuccess(() -> Component.translatable("terrawrath.command.started",
             Component.translatable(type.nameKey()).withStyle(ChatFormatting.GOLD), String.format("%.2f", intensity)), true);
-        return d != null ? 1 : 0;
+        return 1;
     }
 
     private static int random(CommandContext<CommandSourceStack> ctx, float intensity, String placement) throws CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
+        if (!DisasterManager.isOverworldLike(player.level()) && player.level().dimensionType().hasCeiling()) {
+            ctx.getSource().sendFailure(Component.translatable("terrawrath.command.ceiling_dimension"));
+            return 0;
+        }
         Disaster d = DisasterManager.startRandom(player, intensity, placement(placement));
+        if (d == null) {
+            return 0;
+        }
         ctx.getSource().sendSuccess(() -> Component.translatable("terrawrath.command.started",
             Component.translatable(d.type.nameKey()).withStyle(ChatFormatting.GOLD), String.format("%.2f", intensity)), true);
         return 1;

@@ -80,10 +80,22 @@ public final class DisasterVisuals {
     }
 
     private static void ensureSounds(DisasterEntity e, DisasterClientState cs, DisasterType type) {
-        if (cs.loop != null) {
-            return;
+        Minecraft mc = Minecraft.getInstance();
+        var sm = mc.getSoundManager();
+        if (cs.loop != null && !cs.loop.isStopped()) {
+            if (cs.age % 20 != 0 || sm.isActive(cs.loop)
+                || mc.options.getFinalSoundSourceVolume(SoundSource.WEATHER) <= 0.0F) {
+                return;
+            }
         }
-        var sm = Minecraft.getInstance().getSoundManager();
+        if (cs.loop != null) {
+            cs.loop.kill();
+            cs.loop = null;
+        }
+        if (cs.loop2 != null) {
+            cs.loop2.kill();
+            cs.loop2 = null;
+        }
         switch (type) {
             case TORNADO -> {
                 cs.loop = loop(TWRegistry.WIND_LOOP.get(), e, () -> e.position().add(0, 6, 0),

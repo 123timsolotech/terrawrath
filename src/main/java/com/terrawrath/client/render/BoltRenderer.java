@@ -84,8 +84,7 @@ public class BoltRenderer extends EntityRenderer<BoltEntity, BoltRenderer.State>
         List<Seg> segs = new ArrayList<>();
         RandomSource r = RandomSource.createThreadLocalInstance(s.seed);
         build(segs, r, new Vector3f(0, s.height, 0), new Vector3f(0, 0, 0), s.width * 1.0F, 0, s.height);
-        final Vector3f camPos = new Vector3f(cam.pos.x() > 0 ? 0 : 0, 0, 0);
-        camPos.set((float) (cam.pos.x - s.x), (float) (cam.pos.y - s.y), (float) (cam.pos.z - s.z));
+        final Vector3f camPos = new Vector3f((float) (cam.pos.x - s.x), (float) (cam.pos.y - s.y), (float) (cam.pos.z - s.z));
         final int body = s.color;
         final float b = bright;
         c.submitCustomGeometry(ps, TWRenderTypes.beam(), (pose, vc) -> {

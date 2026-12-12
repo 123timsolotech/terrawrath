@@ -15,27 +15,28 @@ One jar works on both **Fabric** and **Forge**, and it works with **shader packs
 | Fabric | Minecraft 26.3, Fabric Loader 0.19+, **Fabric API** (needed for the TerraWrath creative tab) |
 | Forge  | Minecraft 26.3, Forge 66.x |
 
-1. Download `terrawrath-1.1.1.jar` from the Releases page.
+1. Download `terrawrath-1.1.2.jar` from the Releases page.
 2. Put it in your instance's `mods` folder.
 3. Optional: add **Sodium + Iris** and any shader pack. TerraWrath registers its effects with Iris automatically.
+4. Recommended **render distance: 12+ chunks** for the best wide-horizon shots (disasters automatically clamp closer when playing at lower render distances like 8–10 chunks so they stay visible).
 
 Java 25 is required, as for Minecraft 26.3 itself.
 
 ## How to play
 
-- **Disaster Control Panel**: in the **TerraWrath** creative tab (on Fabric it is on the second page: use the arrows at the top right of the creative inventory), or craft it in survival. Right-click it to open
+- **Disaster Control Panel** (operators & singleplayer host): in the **TerraWrath** creative tab (on Fabric it is on the second page: use the arrows at the top right of the creative inventory), or enable `giveControlPanelOnFirstJoin` in config. Right-click it to open
   the panel: pick a disaster, set the intensity, choose *spawn in front of me* or *nearby*, use Random or
   Stop All, or start the **Cinematic Cam** (wide drone orbit; sneak to exit, optional letterbox).
-- **Disaster Detector**: in the same tab, or craft it. While it's in your inventory a HUD readout shows the
+- **Disaster Detector**: in the same tab, or craft it in survival (iron, copper, redstone, glass pane). While it's in your inventory a HUD readout shows the
   nearest disaster, its distance and direction, and the countdown. Right-click it for a report.
-- **Commands** (operators, or singleplayer with cheats on):
+- **Commands** (operators, or singleplayer host):
   - `/disaster start <type> [intensity] [front|nearby]`
-  - `/disaster random`
+  - `/disaster random [intensity] [front|nearby]`
   - `/disaster stop`
   - `/disaster list`
 
   Types: `tornado volcano tsunami earthquake meteor storm blizzard sinkhole horizon`
-- **Natural disasters**: in survival, a random disaster strikes every 20–40 minutes, with a 30-second
+- **Natural disasters**: in survival (Overworld), a random disaster strikes every 20–40 minutes, with a 30-second
   emergency-alert warning.
 
 ## Config
@@ -47,10 +48,21 @@ Java 25 is required, as for Minecraft 26.3 itself.
 | `naturalDisasters` | random disasters over time |
 | `minMinutesBetweenDisasters` / `maxMinutesBetweenDisasters` | timing of natural disasters |
 | `naturalWarningSeconds`, `naturalIntensity` | warning length and strength of natural disasters |
-| `terrainDestruction` | set to `false` to keep your builds safe |
+| `terrainDestruction` | set to `false` to keep your builds and terrain safe (visuals, physics & damage still run) |
 | `maxBlockChangesPerTick`, `maxDebrisEntities` | performance limits |
 | `particleMultiplier`, `screenShakeMultiplier` | visual comfort and performance |
 | `giveControlPanelOnFirstJoin` | `false` by default (the panel lives in the creative tab) |
+
+## What's new in 1.1.2
+
+- **HUD & Gravitational Lens layering fixed on both Fabric and Forge:** gravitational lensing renders behind the vanilla HUD while Emergency Alert banners, flashes, cinematic letterbox bars and the supernova white-out render cleanly on top.
+- **Volcano & explosions now honor `terrainDestruction: false`:** volcanoes erupt visually at ground level without raising a mountain/crater, and meteor/lava-bomb explosions no longer ignite fires when terrain destruction is disabled.
+- **Tsunami Stop All restores drained ocean reliably:** stopping a tsunami while the seabed refill queue is still draining immediately finishes refilling any dry trench.
+- **Low render-distance visibility & natural volcano safety:** spawn distances clamp inside the player/server view distance so disasters stay visible even at 8–10 chunks, and natural volcanoes stay outside their own base footprint.
+- **Event Horizon & Superstorm overlap fixes:** overlapping Event Horizons can no longer leave singleplayer permanently in slow motion (and Open-to-LAN worlds are no longer slowed for everyone); overlapping Superstorms restore weather cleanly only when the last storm ends.
+- **Terrain & disaster polish:** fixed sinkhole stray pillars, earthquake branch-crack timing, blizzard spike player clearance/unstick and floating snow layers, tornadoes/tsunamis ripping lava as debris, spawner protection in `BlockQueue`, anchor respawn state recovery, unloaded-chunk guards, and in-flight meteors stopping on `/disaster stop`.
+- **Client stability & visuals:** full `ClientFX` + `LensEffect` cleanup on world leave (including freeing the full-screen GPU texture), frame-rate-independent lens/iris smoothing, shader-cloud option preservation, particle fade-in pop fix, `F3+T` audio loop recovery, unclamped flash sky colors, and Iris supernova visibility.
+- **Multiplayer Control Panel:** removed the survival crafting recipe and added a clear permission check so non-OP players on servers don't hit silent failures.
 
 ## The disasters
 

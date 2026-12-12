@@ -70,6 +70,13 @@ public final class DisasterManager {
         return d;
     }
 
+    /** Max distance at which a player's client will actually track and render the disaster anchor. */
+    private static double maxVisibleDistance(ServerLevel level, Player player) {
+        int serverView = level.getServer() != null ? level.getServer().getPlayerList().getViewDistance() : 10;
+        int effective = player instanceof ServerPlayer sp ? Math.min(sp.requestedViewDistance(), serverView) : serverView;
+        return Math.max(48, Math.max(2, effective) * 16 - 24);
+    }
+
     /** Where a disaster should appear relative to the player, tuned so it frames well on camera. */
     public static Vec3 placementFor(ServerLevel level, Player player, DisasterType type, Placement placement, float intensity) {
         // the volcano must never grow on top of the player: stand well outside its base radius
@@ -108,6 +115,7 @@ public final class DisasterManager {
             double ang = RANDOM.nextDouble() * Math.PI * 2;
             flat = new Vec3(Math.cos(ang), 0, Math.sin(ang));
         }
+        dist = Math.min(dist, maxVisibleDistance(level, player));
         int x = Mth.floor(player.getX() + flat.x * dist);
         int z = Mth.floor(player.getZ() + flat.z * dist);
         level.getChunk(x >> 4, z >> 4);
@@ -134,6 +142,8 @@ public final class DisasterManager {
 
     public static void serverStopped() {
         stopAll();
+        EventHorizonDisaster.resetSharedState();
+        SuperstormDisaster.resetSharedState();
         DebrisEntity.LIVE.set(0);
         naturalCountdown = -1;
     }
@@ -152,15 +162,20 @@ public final class DisasterManager {
             int budget = TWConfig.VALUES.maxBlockChangesPerTick;
             int pending = 0;
             for (Disaster d : snapshot) {
-                if (d.hasPendingBlocks()) {
+                if (!d.isFinished() && d.hasPendingBlocks()) {
                     pending++;
                 }
             }
             if (pending > 0) {
                 int share = Math.max(64, budget / pending);
                 for (Disaster d : snapshot) {
-                    if (d.hasPendingBlocks()) {
-                        d.processBlocks(share);
+                    if (!d.isFinished() && d.hasPendingBlocks()) {
+                        try {
+                            d.processBlocks(share);
+                        } catch (Exception e) {
+                            TerraWrath.LOG.error("Disaster {} block queue failed, stopping it", d.type.id, e);
+                            d.stop();
+                        }
                     }
                 }
             }
@@ -196,16 +211,23 @@ public final class DisasterManager {
         ServerPlayer target = candidates.get(RANDOM.nextInt(candidates.size()));
         DisasterType[] all = DisasterType.values();
         DisasterType type = all[RANDOM.nextInt(all.length)];
+        float intensity = Mth.clamp((float) TWConfig.VALUES.naturalIntensity, 0.25F, 2.0F);
+        double volcanoClearance = (88 + 22 * intensity) * 0.95 + 45;
         double ang = RANDOM.nextDouble() * Math.PI * 2;
         double dist = switch (type) {
             case SUPERSTORM, TSUNAMI -> 0;
             case EARTHQUAKE, SINKHOLE -> 30 + RANDOM.nextDouble() * 30;
+            case VOLCANO -> volcanoClearance + RANDOM.nextDouble() * 15;
             default -> 90 + RANDOM.nextDouble() * 50;
         };
+        dist = Math.min(dist, maxVisibleDistance(overworld, target));
         int x = Mth.floor(target.getX() + Math.cos(ang) * dist);
         int z = Mth.floor(target.getZ() + Math.sin(ang) * dist);
+        overworld.getChunk(x >> 4, z >> 4);
         int y = Terrain.solidGround(overworld, x, z) + 1;
-        float intensity = (float) TWConfig.VALUES.naturalIntensity;
+        if (y < overworld.getMinY() + 5) {
+            y = (int) target.getY();
+        }
         int warn = TWConfig.VALUES.naturalWarningSeconds * 20;
         start(overworld, type, new Vec3(x + 0.5, y, z + 0.5), intensity, warn, true, target.position(), null);
     }
@@ -213,7 +235,7 @@ public final class DisasterManager {
     private static void resetNaturalTimer() {
         int min = TWConfig.VALUES.minMinutesBetweenDisasters;
         int max = TWConfig.VALUES.maxMinutesBetweenDisasters;
-        naturalCountdown = (long) (min + RANDOM.nextDouble() * (max - min)) * 60L * 20L;
+        naturalCountdown = Math.round((min + RANDOM.nextDouble() * (max - min)) * 60.0 * 20.0);
     }
 
     /** Dev/testing hook: make the next natural disaster arrive after {@code ticks}. */
