@@ -50,8 +50,11 @@ Java 25 is required, as for Minecraft 26.3 itself.
 | `naturalWarningSeconds`, `naturalIntensity` | warning length and strength of natural disasters |
 | `terrainDestruction` | set to `false` to keep your builds and terrain safe (visuals, physics & damage still run) |
 | `maxBlockChangesPerTick`, `maxDebrisEntities` | performance limits |
-| `particleMultiplier`, `screenShakeMultiplier` | visual comfort and performance |
+| `particleMultiplier`, `screenShakeMultiplier` | visual comfort and performance (`screenShakeMultiplier: 0` also stops the black hole's camera sway) |
 | `giveControlPanelOnFirstJoin` | `false` by default (the panel lives in the creative tab) |
+
+Sensitive to flashing? Minecraft's own **Hide Lightning Flashes** accessibility option also turns off TerraWrath's screen
+flashes and lightning strobing. (The supernova at the end of Event Horizon still fades the screen to white once.)
 
 ## What's new in 1.1.2
 

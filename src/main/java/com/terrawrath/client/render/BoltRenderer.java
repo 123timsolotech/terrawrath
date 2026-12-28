@@ -3,6 +3,7 @@ package com.terrawrath.client.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.terrawrath.TerraWrath;
+import com.terrawrath.client.ClientFX;
 import com.terrawrath.entity.BoltEntity;
 import java.util.ArrayList;
 import java.util.List;
@@ -60,6 +61,9 @@ public class BoltRenderer extends EntityRenderer<BoltEntity, BoltRenderer.State>
     }
 
     private static float brightness(float age) {
+        if (ClientFX.reduceFlashing()) {
+            return Mth.clamp(1 - age / 12F, 0, 1) * 0.8F; // one soft fade instead of a strobe
+        }
         if (age < 2.5F) {
             return 1;
         }

@@ -21,6 +21,8 @@ public final class FX {
 
     private static final Map<Kind, SpriteSet> SPRITES = new HashMap<>();
     private static int budget;
+    /** Share of the particles sent by the server that is shown, from the particle settings. */
+    private static float serverShare = 1;
     private static final RandomSource RANDOM = RandomSource.create();
 
     private FX() {}
@@ -37,7 +39,9 @@ public final class FX {
     /** Builds the provider for one particle kind and remembers its sprite set for direct spawning. */
     public static ParticleProvider<SimpleParticleType> provider(Kind kind, SpriteSet sprites) {
         SPRITES.put(kind, sprites);
-        return (options, level, x, y, z, xa, ya, za, random) -> styled(kind, level, x, y, z, xa, ya, za);
+        // server bursts skip vanilla's limiter so they show at any distance: thin them out by the settings here
+        return (options, level, x, y, z, xa, ya, za, random) ->
+            RANDOM.nextFloat() >= serverShare ? null : styled(kind, level, x, y, z, xa, ya, za);
     }
 
     /** Called once per client tick: refills the particle budget according to the particle setting. */
@@ -50,6 +54,7 @@ public final class FX {
             case DECREASED -> 120;
             case MINIMAL -> 30;
         };
+        serverShare = (float) (base / 260.0 * TWConfig.VALUES.particleMultiplier);
         // shader packs run every particle through expensive programs: spend far fewer of them
         double mult = TWConfig.VALUES.particleMultiplier * (com.terrawrath.client.render.ShaderCompat.shaderPack() ? 0.35 : 1.0);
         budget = (int) (base * mult);
