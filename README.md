@@ -15,7 +15,7 @@ One jar works on both **Fabric** and **Forge**, and it works with **shader packs
 | Fabric | Minecraft 26.3, Fabric Loader 0.19+, **Fabric API** (needed for the TerraWrath creative tab) |
 | Forge  | Minecraft 26.3, Forge 66.x |
 
-1. Download `terrawrath-1.1.2.jar` from the Releases page.
+1. Download `terrawrath-1.1.3.jar` from the Releases page.
 2. Put it in your instance's `mods` folder.
 3. Optional: add **Sodium + Iris** and any shader pack. TerraWrath registers its effects with Iris automatically.
 4. Recommended **render distance: 12+ chunks** so far-horizon disasters like Event Horizon and Volcano stay in full view.
@@ -56,6 +56,14 @@ Java 25 is required, as for Minecraft 26.3 itself.
 
 Sensitive to flashing? Minecraft's own **Hide Lightning Flashes** accessibility option also turns off TerraWrath's screen
 flashes and lightning strobing. (The supernova at the end of Event Horizon still fades the screen to white once.)
+
+## What's new in 1.1.3
+
+- **Your builds are safer:** wind and gravity no longer rip item frames, paintings and leash knots off walls (also with `terrainDestruction: false`), and shulker boxes drop with their contents instead of being deleted.
+- **Better terrain:** meteors that hit treetops or water no longer leave floating craters, the rising volcano lifts you out instead of burying you, and earthquake cracks keep their intended depth.
+- **Comfort settings:** Minecraft's *Hide Lightning Flashes* option now turns off TerraWrath's flashes and lightning strobing, `screenShakeMultiplier: 0` also stops the black hole's camera sway, and the particle settings apply to every particle.
+- **Low distance warning:** a short white line above the hotbar when your render distance is below 12 or your simulation distance is below 8.
+- **Gameplay:** quitting mid-superstorm restores the weather, fall damage works again in storms and blizzards, sirens no longer stack in multiplayer, and `/tick freeze` freezes disasters.
 
 ## What's new in 1.1.2
 
