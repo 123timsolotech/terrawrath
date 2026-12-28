@@ -40,6 +40,8 @@
   "terrawrath.bar.warning": "%s WARNING",
   "terrawrath.bar.ending": "%s is subsiding",
   "terrawrath.welcome": "TerraWrath: right-click the Disaster Control Panel to unleash a disaster. Good luck.",
+  "terrawrath.low_render_distance": "Low render distance (%s): this may run poorly or be invisible. Try %s+.",
+  "terrawrath.low_simulation_distance": "Low simulation distance (%s): this may run poorly or freeze. Try %s+.",
   "terrawrath.warning.word": "WARNING",
   "terrawrath.warning.eta": "IMPACT IN %s",
   "terrawrath.cinematic.hint": "Cinematic camera. Sneak or use the panel again to exit.",

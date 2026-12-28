@@ -19,6 +19,7 @@ One jar works on both **Fabric** and **Forge**, and it works with **shader packs
 2. Put it in your instance's `mods` folder.
 3. Optional: add **Sodium + Iris** and any shader pack. TerraWrath registers its effects with Iris automatically.
 4. Recommended **render distance: 12+ chunks** so far-horizon disasters like Event Horizon and Volcano stay in full view.
+   Below 12 (or below a simulation distance of 8) a short reminder appears above the hotbar when a disaster starts.
 
 Java 25 is required, as for Minecraft 26.3 itself.
 

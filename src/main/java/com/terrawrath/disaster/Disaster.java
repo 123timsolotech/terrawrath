@@ -16,6 +16,7 @@ import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.PlayerList;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -34,6 +35,10 @@ import net.minecraft.world.phys.Vec3;
  * sirens, batched terrain edits and helpers for pushing entities around.
  */
 public abstract class Disaster {
+    /** Below these (in chunks) the far-off disasters can be out of sight, or parts of them can stand still. */
+    private static final int GOOD_RENDER_DISTANCE = 12;
+    private static final int GOOD_SIMULATION_DISTANCE = 8;
+
     public final DisasterType type;
     public final ServerLevel level;
     public final float intensity;
@@ -88,6 +93,22 @@ public abstract class Disaster {
         for (ServerPlayer p : playersWithin(420)) {
             playAt(p, TWRegistry.WARNING.get(), 1.0F, 1.0F);
             playAt(p, TWRegistry.SIREN.get(), 0.8F, 1.0F);
+        }
+        warnLowDistance();
+        schedule(50, this::warnLowDistance); // the action bar only holds a message for three seconds
+    }
+
+    /** A plain white line above the hotbar for players whose render or simulation distance is on the low side. */
+    private void warnLowDistance() {
+        PlayerList players = level.getServer().getPlayerList();
+        int simulation = players.getSimulationDistance();
+        for (ServerPlayer p : playersWithin(420)) {
+            int render = Math.min(p.requestedViewDistance(), players.getViewDistance());
+            if (render < GOOD_RENDER_DISTANCE) {
+                p.sendSystemMessage(Component.translatable("terrawrath.low_render_distance", render, GOOD_RENDER_DISTANCE), true);
+            } else if (simulation < GOOD_SIMULATION_DISTANCE) {
+                p.sendSystemMessage(Component.translatable("terrawrath.low_simulation_distance", simulation, GOOD_SIMULATION_DISTANCE), true);
+            }
         }
     }
 
