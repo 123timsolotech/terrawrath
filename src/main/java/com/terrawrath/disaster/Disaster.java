@@ -10,10 +10,13 @@ import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.PlayerList;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -21,6 +24,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.decoration.BlockAttachedEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -31,6 +35,10 @@ import net.minecraft.world.phys.Vec3;
  * sirens, batched terrain edits and helpers for pushing entities around.
  */
 public abstract class Disaster {
+    /** Below these (in chunks) the far-off disasters can be out of sight, or parts of them can stand still. */
+    private static final int GOOD_RENDER_DISTANCE = 12;
+    private static final int GOOD_SIMULATION_DISTANCE = 8;
+
     public final DisasterType type;
     public final ServerLevel level;
     public final float intensity;
@@ -85,6 +93,22 @@ public abstract class Disaster {
         for (ServerPlayer p : playersWithin(420)) {
             playAt(p, TWRegistry.WARNING.get(), 1.0F, 1.0F);
             playAt(p, TWRegistry.SIREN.get(), 0.8F, 1.0F);
+        }
+        warnLowDistance();
+        schedule(50, this::warnLowDistance); // the action bar only holds a message for three seconds
+    }
+
+    /** A plain white line above the hotbar for players whose render or simulation distance is on the low side. */
+    private void warnLowDistance() {
+        PlayerList players = level.getServer().getPlayerList();
+        int simulation = players.getSimulationDistance();
+        for (ServerPlayer p : playersWithin(420)) {
+            int render = Math.min(p.requestedViewDistance(), players.getViewDistance());
+            if (render < GOOD_RENDER_DISTANCE) {
+                p.sendSystemMessage(Component.translatable("terrawrath.low_render_distance", render, GOOD_RENDER_DISTANCE), true);
+            } else if (simulation < GOOD_SIMULATION_DISTANCE) {
+                p.sendSystemMessage(Component.translatable("terrawrath.low_simulation_distance", simulation, GOOD_SIMULATION_DISTANCE), true);
+            }
         }
     }
 
@@ -294,8 +318,10 @@ public abstract class Disaster {
         return list;
     }
 
+    /** Plays a sound for this player only, so players standing together don't each hear everyone's copy. */
     protected void playAt(ServerPlayer player, SoundEvent sound, float volume, float pitch) {
-        level.playSound(null, player.getX(), player.getY() + 1, player.getZ(), sound, SoundSource.WEATHER, volume, pitch);
+        player.connection.send(new ClientboundSoundPacket(BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound), SoundSource.WEATHER,
+            player.getX(), player.getY() + 1, player.getZ(), volume, pitch, random.nextLong()));
     }
 
     protected void sound(Vec3 pos, SoundEvent sound, float volume, float pitch) {
@@ -313,6 +339,9 @@ public abstract class Disaster {
     }
 
     protected static void push(Entity e, double x, double y, double z) {
+        if (e instanceof BlockAttachedEntity) {
+            return; // vanilla breaks item frames, paintings and leash knots on any push; they still drop if their wall goes
+        }
         if (e instanceof Player player) {
             // players move client-side: accumulate onto any earlier push this tick, otherwise start from known motion
             Vec3 base = player.syncVelocity ? player.getDeltaMovement() : player.getKnownMovement();
@@ -322,7 +351,8 @@ public abstract class Disaster {
             e.push(x, y, z);
         }
         e.needsSync = true;
-        if (e instanceof LivingEntity living) {
+        // only being lifted cancels a fall: sideways wind must not make storms and blizzards fall-damage free
+        if (y > 0 && e instanceof LivingEntity living) {
             living.resetFallDistance();
         }
     }
@@ -365,9 +395,8 @@ public abstract class Disaster {
             if (!level.isLoaded(feet)) {
                 continue;
             }
-            BlockPos head = BlockPos.containing(e.getEyePosition());
-            if (!level.getBlockState(head).getCollisionShape(level, head).isEmpty()
-                || !level.getBlockState(feet).getCollisionShape(level, feet).isEmpty()) {
+            // really inside a block: merely standing on a slab, farmland or snow doesn't count
+            if (!level.noBlockCollision(e, e.getBoundingBox().deflate(0.05))) {
                 int maxY = level.dimensionType().hasCeiling()
                     ? Math.min(level.getMaxY() - 2, feet.getY() + 24)
                     : Math.min(level.getMaxY() - 2, Terrain.ground(level, feet.getX(), feet.getZ()) + 2);

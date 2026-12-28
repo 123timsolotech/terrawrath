@@ -167,7 +167,7 @@ public final class HudOverlay {
 
     /** Emergency-broadcast flicker on, then fade out near the end. */
     private static float bannerAlpha(float shown, float ticksLeft, float remaining) {
-        if (shown < 14 && ((int) shown % 3 == 1)) {
+        if (shown < 14 && ((int) shown % 3 == 1) && !ClientFX.reduceFlashing()) {
             return 0;
         }
         float alpha = Mth.clamp(shown / 8F, 0, 1);

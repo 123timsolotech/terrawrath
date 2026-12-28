@@ -267,7 +267,15 @@ public final class ClientFX {
 
     // ------------------------------------------------------------------ events
 
+    /** Vanilla's "Hide Lightning Flashes" accessibility option: no screen flashes, sky strobing or flicker. */
+    public static boolean reduceFlashing() {
+        return Minecraft.getInstance().options.hideLightningFlash().get();
+    }
+
     public static void addFlash(float amount, int color) {
+        if (reduceFlashing()) {
+            return;
+        }
         if (amount > flash * 0.6F) {
             flashColor = color;
         }
@@ -276,6 +284,9 @@ public final class ClientFX {
 
     /** Lightning lights up sky, clouds, fog and terrain for a moment (no screen wash). */
     public static void addLightning(float amount) {
+        if (reduceFlashing()) {
+            return;
+        }
         lightning = Math.min(1.0F, lightning + amount);
     }
 
@@ -306,12 +317,17 @@ public final class ClientFX {
         return Mth.clamp(Mth.lerp(pt, prevDilation, dilation), 0, 1);
     }
 
+    /** The black hole's sway and FOV stretch follow the screen shake setting too (0 = off, never stronger than designed). */
+    private static float swayScale() {
+        return Math.min(1, (float) TWConfig.VALUES.screenShakeMultiplier);
+    }
+
     private static float cineFov, prevCineFov;
 
     /** Extra field of view: the cinematic drone shoots wide, and space-time stretches near the core. */
     public static float fovBoost(float pt) {
         float cine = Mth.lerp(pt, prevCineFov, cineFov);
-        float dil = dilation(pt);
+        float dil = dilation(pt) * swayScale();
         float wobble = dil > 0.002F ? (12 + 7 * Mth.sin((ticks + pt) * 0.06F)) * dil : 0;
         return cine + wobble;
     }
@@ -363,7 +379,7 @@ public final class ClientFX {
     public static float[] cameraShake(float pt) {
         float s = Mth.lerp(pt, prevShake, shake);
         float p = Mth.lerp(pt, prevPunch, punch);
-        float dil = dilation(pt);
+        float dil = dilation(pt) * swayScale();
         if (s < 0.002F && p < 0.002F && dil < 0.002F) {
             return null;
         }
