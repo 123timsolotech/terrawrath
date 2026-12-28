@@ -4,7 +4,11 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
+import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 
@@ -81,6 +85,20 @@ public final class Terrain {
     /** Never touch these. */
     public static boolean protectedBlock(ServerLevel level, BlockPos pos, BlockState s) {
         return s.getDestroySpeed(level, pos) < 0 || s.is(Blocks.BEDROCK) || s.hasBlockEntity() && s.is(Blocks.SPAWNER);
+    }
+
+    /**
+     * Call before a disaster replaces a block. Chests spill their items on their own, but a shulker box only keeps
+     * its contents when it drops as an item, so drop it like a player breaking it would.
+     */
+    public static void saveShulkerBox(ServerLevel level, BlockPos pos, BlockState s) {
+        if (s.getBlock() instanceof ShulkerBoxBlock && level.getBlockEntity(pos) instanceof ShulkerBoxBlockEntity box) {
+            ItemStack stack = new ItemStack(s.getBlock());
+            stack.applyComponents(box.collectComponents());
+            ItemEntity item = new ItemEntity(level, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, stack);
+            item.setDefaultPickUpDelay();
+            level.addFreshEntity(item);
+        }
     }
 
     /** Debris looks better as whole natural blocks: map plants etc to something solid. */

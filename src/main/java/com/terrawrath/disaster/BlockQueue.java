@@ -69,6 +69,7 @@ public final class BlockQueue {
                 if (current == s.state || current.getDestroySpeed(level, cursor) < 0 || current.is(Blocks.SPAWNER)) {
                     continue; // unchanged or protected (bedrock, portals, spawners...)
                 }
+                Terrain.saveShulkerBox(level, cursor, current);
                 level.setBlock(cursor, s.state, s.flags);
             } else if (op instanceof RunOp r) {
                 r.action.accept(level);

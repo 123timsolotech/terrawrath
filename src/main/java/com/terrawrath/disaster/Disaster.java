@@ -10,7 +10,9 @@ import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -21,6 +23,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.decoration.BlockAttachedEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -294,8 +297,10 @@ public abstract class Disaster {
         return list;
     }
 
+    /** Plays a sound for this player only, so players standing together don't each hear everyone's copy. */
     protected void playAt(ServerPlayer player, SoundEvent sound, float volume, float pitch) {
-        level.playSound(null, player.getX(), player.getY() + 1, player.getZ(), sound, SoundSource.WEATHER, volume, pitch);
+        player.connection.send(new ClientboundSoundPacket(BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound), SoundSource.WEATHER,
+            player.getX(), player.getY() + 1, player.getZ(), volume, pitch, random.nextLong()));
     }
 
     protected void sound(Vec3 pos, SoundEvent sound, float volume, float pitch) {
@@ -313,6 +318,9 @@ public abstract class Disaster {
     }
 
     protected static void push(Entity e, double x, double y, double z) {
+        if (e instanceof BlockAttachedEntity) {
+            return; // vanilla breaks item frames, paintings and leash knots on any push; they still drop if their wall goes
+        }
         if (e instanceof Player player) {
             // players move client-side: accumulate onto any earlier push this tick, otherwise start from known motion
             Vec3 base = player.syncVelocity ? player.getDeltaMovement() : player.getKnownMovement();
@@ -322,7 +330,8 @@ public abstract class Disaster {
             e.push(x, y, z);
         }
         e.needsSync = true;
-        if (e instanceof LivingEntity living) {
+        // only being lifted cancels a fall: sideways wind must not make storms and blizzards fall-damage free
+        if (y > 0 && e instanceof LivingEntity living) {
             living.resetFallDistance();
         }
     }

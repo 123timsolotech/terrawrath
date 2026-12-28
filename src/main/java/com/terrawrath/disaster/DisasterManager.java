@@ -132,8 +132,24 @@ public final class DisasterManager {
         return n;
     }
 
+    /**
+     * Ends every disaster before the world is saved, so their clean-up (refilling the drained sea, restoring the
+     * weather) ends up in the save. One failing disaster must never keep the server from saving.
+     */
+    public static void serverStopping() {
+        for (Disaster d : new ArrayList<>(ACTIVE)) {
+            try {
+                d.stop();
+            } catch (Exception e) {
+                TerraWrath.LOG.error("Disaster {} could not be stopped cleanly", d.type.id, e);
+            }
+        }
+        ACTIVE.clear();
+    }
+
+    /** Forgets all state shared between worlds once the server is gone. */
     public static void serverStopped() {
-        stopAll();
+        serverStopping(); // already empty after a normal shutdown
         EventHorizonDisaster.resetSharedState();
         SuperstormDisaster.resetSharedState();
         DebrisEntity.LIVE.set(0);
@@ -141,6 +157,9 @@ public final class DisasterManager {
     }
 
     public static void tick(MinecraftServer server) {
+        if (!server.tickRateManager().runsNormally()) {
+            return; // "/tick freeze" freezes disasters too ("/tick step" still advances them)
+        }
         if (!ACTIVE.isEmpty()) {
             List<Disaster> snapshot = new ArrayList<>(ACTIVE);
             for (Disaster d : snapshot) {

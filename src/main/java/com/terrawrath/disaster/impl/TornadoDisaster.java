@@ -166,6 +166,7 @@ public class TornadoDisaster extends Disaster {
             boolean core = r < baseRadius;
             if (Terrain.weak(s) || core && chance(0.06 * intensity) && s.getBlock().defaultDestroyTime() < 3.5F) {
                 BlockState scar = s.is(Blocks.GRASS_BLOCK) && chance(0.5) ? Blocks.COARSE_DIRT.defaultBlockState() : Blocks.AIR.defaultBlockState();
+                Terrain.saveShulkerBox(level, p, s);
                 level.setBlock(p, scar, 2);
                 if (chance(0.65)) {
                     launchOrbit(x + 0.5, y + 0.5, z + 0.5, s);

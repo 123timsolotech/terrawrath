@@ -193,6 +193,7 @@ public class EventHorizonDisaster extends Disaster {
             if (s.isAir() || Terrain.protectedBlock(level, p, s)) {
                 continue;
             }
+            Terrain.saveShulkerBox(level, p, s);
             level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
             if (Terrain.isWater(s)) {
                 particles(TWRegistry.P_SPRAY.get(), new Vec3(x + 0.5, y + 1, z + 0.5), 3, 0.5, 0.2);
@@ -281,6 +282,7 @@ public class EventHorizonDisaster extends Disaster {
                     if (s.isAir() || Terrain.protectedBlock(level, p, s) || s.getBlock().defaultDestroyTime() > 3.0F || !s.getFluidState().isEmpty()) {
                         continue;
                     }
+                    Terrain.saveShulkerBox(level, p, s);
                     level.setBlock(p, Blocks.AIR.defaultBlockState(), 2);
                     if (chance(0.5)) {
                         DebrisEntity d = DebrisEntity.spawn(level, new Vec3(p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5), Terrain.debrisLook(s), Vec3.ZERO, 1.0F);
