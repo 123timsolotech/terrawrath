@@ -374,9 +374,8 @@ public abstract class Disaster {
             if (!level.isLoaded(feet)) {
                 continue;
             }
-            BlockPos head = BlockPos.containing(e.getEyePosition());
-            if (!level.getBlockState(head).getCollisionShape(level, head).isEmpty()
-                || !level.getBlockState(feet).getCollisionShape(level, feet).isEmpty()) {
+            // really inside a block: merely standing on a slab, farmland or snow doesn't count
+            if (!level.noBlockCollision(e, e.getBoundingBox().deflate(0.05))) {
                 int maxY = level.dimensionType().hasCeiling()
                     ? Math.min(level.getMaxY() - 2, feet.getY() + 24)
                     : Math.min(level.getMaxY() - 2, Terrain.ground(level, feet.getX(), feet.getZ()) + 2);

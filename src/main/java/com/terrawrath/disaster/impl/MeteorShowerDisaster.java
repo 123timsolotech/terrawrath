@@ -13,6 +13,7 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -207,7 +208,7 @@ public class MeteorShowerDisaster extends Disaster {
                 d.placeChance(0.35F);
             }
         }
-        craters.add(at);
+        craters.add(smokeSource(at));
     }
 
     private void colossalImpact(Vec3 at, float size) {
@@ -256,10 +257,45 @@ public class MeteorShowerDisaster extends Disaster {
         }
     }
 
+    /** Meteors burst on treetops and on the sea, but craters belong in the ground (or seabed) underneath. */
+    private int craterGround(int x, int z) {
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        int y = Terrain.solidGround(level, x, z);
+        // solidGround already skips trees and water, but stops on a frozen sea
+        for (; y > level.getMinY() + 1; y--) {
+            BlockState s = level.getBlockState(p.set(x, y, z));
+            if (!Terrain.isWater(s) && !s.is(BlockTags.ICE)) {
+                break;
+            }
+        }
+        return y;
+    }
+
+    /** Y of the surface of the water standing on {@code ground}, or {@code ground} itself when it is dry. */
+    private int waterSurface(int x, int ground, int z) {
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        int y = ground;
+        while (y < level.getMaxY() && Terrain.isWater(level.getBlockState(p.set(x, y + 1, z)))) {
+            y++;
+        }
+        return y;
+    }
+
+    /** Where a crater smokes: at ground level on land, at the surface when the crater is under water. */
+    private Vec3 smokeSource(Vec3 at) {
+        int x = Mth.floor(at.x), z = Mth.floor(at.z);
+        if (!terrain() || !Terrain.loaded(level, x, z)) {
+            return at;
+        }
+        int ground = craterGround(x, z);
+        return waterSurface(x, ground, z) > ground ? at : new Vec3(at.x, Math.min(at.y, ground + 1), at.z);
+    }
+
     private void crater(Vec3 at, float r, boolean big) {
         int cx = Mth.floor(at.x), cz = Mth.floor(at.z);
         int ri = (int) Math.ceil(r * 1.35);
-        int baseY = Mth.floor(at.y) - 1;
+        int baseY = Math.min(Mth.floor(at.y) - 1, craterGround(cx, cz));
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         for (int dx = -ri; dx <= ri; dx++) {
             for (int dz = -ri; dz <= ri; dz++) {
                 double d = Math.sqrt(dx * dx + dz * dz) + random.nextDouble() * 0.6;
@@ -268,16 +304,20 @@ public class MeteorShowerDisaster extends Disaster {
                     continue;
                 }
                 int top = Terrain.top(level, x, z);
+                int ground = craterGround(x, z);
+                // a crater under the sea stays flooded instead of leaving a dry hole in the water
+                int water = waterSurface(x, ground, z);
+                boolean flooded = water > ground;
                 if (d <= r) {
                     double t = d / r;
                     int depth = (int) (r * 0.62 * Math.sqrt(1 - t * t)) + 1;
-                    int floor = Math.min(top, baseY) - depth;
+                    int floor = Math.min(ground, baseY) - depth;
                     for (int y = Math.max(top, baseY + 2); y > floor; y--) {
-                        blocks.set(x, y, z, Blocks.AIR.defaultBlockState(), BlockQueue.FAST);
+                        blocks.set(x, y, z, flooded && y <= water ? Blocks.WATER.defaultBlockState() : Blocks.AIR.defaultBlockState(), BlockQueue.FAST);
                     }
                     BlockState lining;
                     if (t < 0.25) {
-                        lining = chance(0.55) ? Blocks.LAVA.defaultBlockState() : Blocks.MAGMA_BLOCK.defaultBlockState();
+                        lining = !flooded && chance(0.55) ? Blocks.LAVA.defaultBlockState() : Blocks.MAGMA_BLOCK.defaultBlockState();
                     } else if (t < 0.7) {
                         lining = chance(0.6) ? Blocks.MAGMA_BLOCK.defaultBlockState() : chance(0.5) ? Blocks.OBSIDIAN.defaultBlockState() : Blocks.BLACKSTONE.defaultBlockState();
                     } else {
@@ -288,11 +328,11 @@ public class MeteorShowerDisaster extends Disaster {
                 } else if (d <= r * 1.35) {
                     // ejecta rim
                     int raise = big ? (int) (3 * (1 - (d - r) / (r * 0.35))) + 1 : 1;
-                    for (int y = top + 1; y <= top + raise; y++) {
+                    for (int y = ground + 1; y <= ground + raise; y++) {
                         blocks.set(x, y, z, chance(0.6) ? Blocks.COARSE_DIRT.defaultBlockState() : Blocks.BLACKSTONE.defaultBlockState(), BlockQueue.FAST);
                     }
-                    if (chance(big ? 0.25 : 0.12)) {
-                        blocks.set(x, top + raise + 1, z, Blocks.FIRE.defaultBlockState(), BlockQueue.PHYSICS);
+                    if (chance(big ? 0.25 : 0.12) && level.getBlockState(p.set(x, ground + raise + 1, z)).isAir()) {
+                        blocks.set(x, ground + raise + 1, z, Blocks.FIRE.defaultBlockState(), BlockQueue.PHYSICS);
                     }
                 }
             }

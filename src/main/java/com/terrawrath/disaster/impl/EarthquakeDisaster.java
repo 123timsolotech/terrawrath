@@ -7,6 +7,7 @@ import com.terrawrath.disaster.Terrain;
 import com.terrawrath.entity.DebrisEntity;
 import com.terrawrath.entity.ShockwaveEntity;
 import com.terrawrath.registry.TWRegistry;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
@@ -14,7 +15,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.FallingBlockEntity;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ShulkerBoxBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
@@ -43,6 +46,9 @@ public class EarthquakeDisaster extends Disaster {
     private double crackProgress;
     private int nextAftershock;
     private int pulse;
+    /** Every opened column: the ground height before the quake and how deep it is dug (slices and cracks overlap). */
+    private final Long2IntOpenHashMap groundBefore = new Long2IntOpenHashMap();
+    private final Long2IntOpenHashMap dugTo = new Long2IntOpenHashMap();
 
     public EarthquakeDisaster(ServerLevel level, Vec3 center, float intensity, int warnTicks, boolean natural) {
         super(level, DisasterType.EARTHQUAKE, center, intensity, warnTicks, natural);
@@ -201,19 +207,29 @@ public class EarthquakeDisaster extends Disaster {
             if (!Terrain.loaded(level, x, z)) {
                 continue;
             }
-            int top = Terrain.top(level, x, z);
-            int ground = Terrain.ground(level, x, z);
+            // measure depth from the original ground, never from the floor of a chasm that is already open
+            long column = ChunkPos.pack(x, z);
+            boolean open = groundBefore.containsKey(column);
+            int ground = open ? groundBefore.get(column) : Terrain.ground(level, x, z);
+            int top = open ? dugTo.get(column) : Terrain.top(level, x, z);
             double edge = Math.abs(w) / halfWidth;
             int d = (int) (depth * (1 - edge * edge * 0.6));
             int bottom = ground - d;
+            if (open && bottom >= top) {
+                continue; // already at least this deep
+            }
+            groundBefore.put(column, ground);
+            dugTo.put(column, bottom);
             boolean rim = edge > 0.75;
             for (int y = top; y > bottom; y--) {
                 p.set(x, y, z);
                 BlockState s = level.getBlockState(p);
-                if (s.isAir() || Terrain.protectedBlock(level, p, s)) {
+                // the old lava floor may still be queued, so clear those two blocks even if they look like air (caves)
+                boolean oldFloor = open && y >= top - 1;
+                if (s.isAir() && !oldFloor || Terrain.protectedBlock(level, p, s)) {
                     continue;
                 }
-                if (rim && y >= ground - 1 && chance(0.18)) {
+                if (rim && y >= ground - 1 && !(s.getBlock() instanceof ShulkerBoxBlock) && chance(0.18)) {
                     BlockState fall = s;
                     BlockPos at = p.immutable();
                     blocks.run(lvl -> {
@@ -230,7 +246,7 @@ public class EarthquakeDisaster extends Disaster {
             }
             blocks.set(new BlockPos(x, bottom, z), chance(0.55) ? Blocks.LAVA.defaultBlockState() : Blocks.MAGMA_BLOCK.defaultBlockState(), BlockQueue.FAST);
             blocks.set(new BlockPos(x, bottom - 1, z), Blocks.MAGMA_BLOCK.defaultBlockState(), BlockQueue.FAST);
-            if (i % 2 == 0 && chance(0.35)) {
+            if (!open && i % 2 == 0 && chance(0.35)) {
                 BlockState s = level.getBlockState(new BlockPos(x, ground, z));
                 if (!s.isAir()) {
                     DebrisEntity db = debris(new Vec3(x + 0.5, ground + 1, z + 0.5), s, new Vec3(rand(-0.3, 0.3), rand(0.6, 1.1), rand(-0.3, 0.3)));

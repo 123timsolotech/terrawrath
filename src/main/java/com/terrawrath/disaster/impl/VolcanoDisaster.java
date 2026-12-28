@@ -39,6 +39,7 @@ public class VolcanoDisaster extends Disaster {
     private final byte[] colMat;
     private int grown;                // current height reached (blocks)
     private boolean craterDone;
+    private boolean rising = true;    // until the last rock of the growth has been placed
     private float eruption;
     private final List<River> rivers = new ArrayList<>();
     private final List<MeteorEntity> bombs = new ArrayList<>();
@@ -179,6 +180,17 @@ public class VolcanoDisaster extends Disaster {
     protected void onActivate() {
         anchor.fireEvent();
         sound(center, TWRegistry.ERUPTION.get(), 10.0F, 0.55F);
+    }
+
+    /** Lifts everyone standing on the mountain right after each batch of rock lands, before they can suffocate in it. */
+    @Override
+    public int processBlocks(int budget) {
+        int used = super.processBlocks(budget);
+        if (rising && used > 0) {
+            unstick(center, baseRadius);
+            rising = !craterDone || hasPendingBlocks();
+        }
+        return used;
     }
 
     @Override
@@ -322,7 +334,6 @@ public class VolcanoDisaster extends Disaster {
             colTop[i] = want;
         }
         if (phaseTick % 10 == 0) {
-            unstick(center, baseRadius);
             sound(new Vec3(center.x, baseY + target, center.z), TWRegistry.CRACK.get(), 5.0F, 0.5F + random.nextFloat() * 0.3F);
             for (int i = 0; i < 6; i++) {
                 int idx = random.nextInt(colX.length);
